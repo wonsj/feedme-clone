@@ -326,3 +326,243 @@ describe("결과 확인", () => {
     ).toHaveAttribute("href", "https://example.com/crdt");
   });
 });
+
+describe("내보내기", () => {
+  const BLOG_EXPORT = `# ${BLOG.title}\n\n원문: ${BLOG.url} · 저자: 김하늘\n\n${BLOG.markdown}`;
+  // 2,000 Hangul syllables encode to 18,000 characters: always a 긴 문서.
+  const LONG: ConvertResult = { ...WIKI, markdown: "가".repeat(2_000) };
+  let writeText: ReturnType<typeof vi.fn>;
+  let openWindow: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    writeText = vi.fn(async () => {});
+    openWindow = vi.fn();
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+    vi.stubGlobal("open", openWindow);
+  });
+
+  const presetChip = (name: string) => screen.getByRole("button", { name });
+  const openButton = (name: "ChatGPT로 열기" | "Claude로 열기") =>
+    screen.getByRole("button", { name });
+
+  it("복사하기는 내보낼 Markdown을 클립보드에 넣고 토스트를 띄운다", async () => {
+    respondWith({ ok: true, result: BLOG });
+    renderApp();
+    await convert(BLOG.url);
+
+    fireEvent.click(screen.getByRole("button", { name: "복사하기" }));
+
+    expect(writeText).toHaveBeenCalledWith(BLOG_EXPORT);
+    expect(await screen.findByText("Markdown을 복사했어요")).toBeVisible();
+  });
+
+  it(".md 다운로드는 같은 내용을 <페이지 제목>.md로 내려받게 한다", async () => {
+    const createObjectURL = vi.fn((blob: Blob) => {
+      void blob;
+      return "blob:export";
+    });
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL, revokeObjectURL: vi.fn() }));
+    const clicks: HTMLAnchorElement[] = [];
+    const click = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(function (this: HTMLAnchorElement) {
+        clicks.push(this);
+      });
+
+    respondWith({ ok: true, result: { ...BLOG, title: "a/b: 제목" } });
+    renderApp();
+    await convert(BLOG.url);
+    fireEvent.click(screen.getByRole("button", { name: ".md 다운로드" }));
+
+    expect(clicks).toHaveLength(1);
+    expect(clicks[0].download).toBe("a_b_ 제목.md");
+    const blob = createObjectURL.mock.calls[0][0] as Blob;
+    expect(await blob.text()).toBe(
+      `# a/b: 제목\n\n원문: ${BLOG.url} · 저자: 김하늘\n\n${BLOG.markdown}`
+    );
+    click.mockRestore();
+  });
+
+  it("프롬프트를 골라도 복사에는 프롬프트가 붙지 않는다", async () => {
+    respondWith({ ok: true, result: BLOG });
+    renderApp();
+    await convert(BLOG.url);
+    fireEvent.click(presetChip("요약해줘"));
+    fireEvent.click(screen.getByRole("button", { name: "복사하기" }));
+    expect(writeText).toHaveBeenCalledWith(BLOG_EXPORT);
+  });
+
+  it("프롬프트는 처음에 선택되지 않고, 최대 하나만 선택되며, 다시 누르면 풀린다", async () => {
+    respondWith({ ok: true, result: BLOG });
+    renderApp();
+    await convert(BLOG.url);
+
+    const chips = ["요약해줘", "한국어로 번역해줘", "쉽게 설명해줘", "직접 입력"];
+    for (const name of chips) {
+      expect(presetChip(name)).toHaveAttribute("aria-pressed", "false");
+    }
+    fireEvent.click(presetChip("요약해줘"));
+    fireEvent.click(presetChip("쉽게 설명해줘"));
+    expect(presetChip("요약해줘")).toHaveAttribute("aria-pressed", "false");
+    expect(presetChip("쉽게 설명해줘")).toHaveAttribute("aria-pressed", "true");
+
+    fireEvent.click(presetChip("쉽게 설명해줘"));
+    expect(presetChip("쉽게 설명해줘")).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("직접 입력을 고르면 입력란이 나타나고 포커스가 간다", async () => {
+    respondWith({ ok: true, result: BLOG });
+    renderApp();
+    await convert(BLOG.url);
+    expect(screen.queryByRole("textbox", { name: "직접 입력한 프롬프트" })).toBeNull();
+
+    fireEvent.click(presetChip("직접 입력"));
+    expect(
+      screen.getByRole("textbox", { name: "직접 입력한 프롬프트" })
+    ).toHaveFocus();
+  });
+
+  it("짧은 문서는 프롬프트와 Markdown을 채팅 URL에 담아 새 탭으로 열고 토스트를 띄운다", async () => {
+    respondWith({ ok: true, result: BLOG });
+    renderApp();
+    await convert(BLOG.url);
+    fireEvent.click(presetChip("요약해줘"));
+    fireEvent.click(openButton("ChatGPT로 열기"));
+
+    expect(openWindow).toHaveBeenCalledWith(
+      `https://chatgpt.com/?q=${encodeURIComponent(`요약해줘\n\n${BLOG_EXPORT}`)}`,
+      "_blank",
+      "noopener,noreferrer"
+    );
+    expect(writeText).not.toHaveBeenCalled();
+    expect(await screen.findByText("ChatGPT를 새 탭에서 열었어요")).toBeVisible();
+  });
+
+  it("직접 입력 프롬프트를 채팅 입력 앞에 붙인다", async () => {
+    respondWith({ ok: true, result: BLOG });
+    renderApp();
+    await convert(BLOG.url);
+    fireEvent.click(presetChip("직접 입력"));
+    fireEvent.change(
+      screen.getByRole("textbox", { name: "직접 입력한 프롬프트" }),
+      { target: { value: "핵심만 표로" } }
+    );
+    fireEvent.click(openButton("Claude로 열기"));
+
+    expect(openWindow.mock.calls[0][0]).toBe(
+      `https://claude.ai/new?q=${encodeURIComponent(`핵심만 표로\n\n${BLOG_EXPORT}`)}`
+    );
+    expect(await screen.findByText("Claude를 새 탭에서 열었어요")).toBeVisible();
+  });
+
+  it("직접 입력이 비어 있으면 프롬프트 없이 연다", async () => {
+    respondWith({ ok: true, result: BLOG });
+    renderApp();
+    await convert(BLOG.url);
+    fireEvent.click(presetChip("직접 입력"));
+    fireEvent.click(openButton("ChatGPT로 열기"));
+
+    expect(openWindow.mock.calls[0][0]).toBe(
+      `https://chatgpt.com/?q=${encodeURIComponent(BLOG_EXPORT)}`
+    );
+  });
+
+  it("긴 문서는 Markdown을 클립보드에 넣고 URL에는 프롬프트만 담아 연다", async () => {
+    respondWith({ ok: true, result: LONG });
+    renderApp();
+    await convert("ko.wikipedia.org/wiki/마크다운");
+    fireEvent.click(presetChip("요약해줘"));
+    fireEvent.click(openButton("Claude로 열기"));
+
+    expect(writeText).toHaveBeenCalledWith(
+      `# 마크다운\n\n원문: ${LONG.url}\n\n${LONG.markdown}`
+    );
+    expect(openWindow.mock.calls[0][0]).toBe(
+      `https://claude.ai/new?q=${encodeURIComponent("요약해줘")}`
+    );
+    expect(await screen.findByText("본문을 클립보드에 복사했어요")).toBeVisible();
+    const description = screen.getByText(/새 탭의/);
+    expect(description).toHaveTextContent("Claude");
+    expect(description).toHaveTextContent("Ctrl");
+    expect(description).toHaveTextContent("“요약해줘”는 이미 입력돼 있어요");
+  });
+
+  it("긴 문서에 프롬프트가 없으면 빈 새 채팅을 열고 프롬프트 안내는 빠진다", async () => {
+    respondWith({ ok: true, result: LONG });
+    renderApp();
+    await convert("ko.wikipedia.org/wiki/마크다운");
+    fireEvent.click(openButton("ChatGPT로 열기"));
+
+    expect(openWindow.mock.calls[0][0]).toBe("https://chatgpt.com/");
+    await screen.findByText("본문을 클립보드에 복사했어요");
+    expect(screen.getByText(/새 탭의/)).not.toHaveTextContent("이미 입력돼");
+  });
+
+  it("긴 문서이면 처음부터 안내가 보이고, 프롬프트에 따라 안내가 바뀐다", async () => {
+    // Fits in a chat URL alone, but not with a prompt in front.
+    const nearLimit: ConvertResult = {
+      ...WIKI,
+      // Claude's prefix "https://claude.ai/new?q=" is 24 characters.
+      markdown: "a".repeat(
+        16_000 -
+          24 -
+          encodeURIComponent(`# 마크다운\n\n원문: ${WIKI.url}\n\n`).length
+      ),
+    };
+    respondWith({ ok: true, result: { ...LONG } }, { ok: true, result: nearLimit });
+    renderApp();
+    await convert("ko.wikipedia.org/wiki/마크다운");
+    expect(screen.getByText(/본문이 길어서 클립보드에 복사한 뒤 열어요/)).toBeVisible();
+
+    typeUrl("ko.wikipedia.org/wiki/마크다운?near");
+    fireEvent.click(submitButton());
+    await screen.findByRole("article");
+    expect(screen.queryByText(/본문이 길어서/)).toBeNull();
+    fireEvent.click(presetChip("한국어로 번역해줘"));
+    expect(screen.getByText(/본문이 길어서/)).toBeVisible();
+    fireEvent.click(presetChip("한국어로 번역해줘"));
+    expect(screen.queryByText(/본문이 길어서/)).toBeNull();
+  });
+
+  it("다른 URL로 다시 변환해도 프롬프트 선택은 유지된다", async () => {
+    respondWith({ ok: true, result: BLOG }, { ok: true, result: WIKI });
+    renderApp();
+    await convert(BLOG.url);
+    fireEvent.click(presetChip("직접 입력"));
+    fireEvent.change(
+      screen.getByRole("textbox", { name: "직접 입력한 프롬프트" }),
+      { target: { value: "핵심만" } }
+    );
+    typeUrl("ko.wikipedia.org/wiki/마크다운");
+    fireEvent.click(submitButton());
+    await screen.findByRole("heading", { level: 2, name: "마크다운" });
+
+    expect(presetChip("직접 입력")).toHaveAttribute("aria-pressed", "true");
+    expect(
+      screen.getByRole("textbox", { name: "직접 입력한 프롬프트" })
+    ).toHaveValue("핵심만");
+  });
+
+  it("지우기는 프롬프트 선택과 직접 입력 프롬프트도 초기 상태로 돌린다", async () => {
+    respondWith({ ok: true, result: BLOG }, { ok: true, result: BLOG });
+    renderApp();
+    await convert(BLOG.url);
+    fireEvent.click(presetChip("직접 입력"));
+    fireEvent.change(
+      screen.getByRole("textbox", { name: "직접 입력한 프롬프트" }),
+      { target: { value: "핵심만" } }
+    );
+    fireEvent.click(screen.getByRole("button", { name: "지우기" }));
+    await convert(BLOG.url);
+
+    expect(presetChip("직접 입력")).toHaveAttribute("aria-pressed", "false");
+    expect(screen.queryByRole("textbox", { name: "직접 입력한 프롬프트" })).toBeNull();
+    fireEvent.click(presetChip("직접 입력"));
+    expect(
+      screen.getByRole("textbox", { name: "직접 입력한 프롬프트" })
+    ).toHaveValue("");
+  });
+});

@@ -3,6 +3,7 @@
 import { AlertCircleIcon, LinkIcon, RotateCwIcon, XIcon } from "lucide-react";
 import { useRef, useState, type FormEvent } from "react";
 
+import { ExportPanel, type PromptChoice } from "@/components/export-panel";
 import { ResultCard } from "@/components/result-card";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -43,6 +44,8 @@ export function Converter() {
   const [url, setUrl] = useState("");
   const [state, setState] = useState<ConvertState>({ kind: "idle" });
   const [lastHref, setLastHref] = useState("");
+  const [prompt, setPrompt] = useState<PromptChoice | null>(null);
+  const [customPrompt, setCustomPrompt] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
 
   const loading = state.kind === "loading";
@@ -86,6 +89,8 @@ export function Converter() {
     setUrl("");
     setState({ kind: "idle" });
     setLastHref("");
+    setPrompt(null);
+    setCustomPrompt("");
     inputRef.current?.focus();
   }
 
@@ -150,7 +155,20 @@ export function Converter() {
             onRetry={() => void run(lastHref)}
           />
         )}
-        {state.kind === "result" && <ResultCard result={state.result} />}
+        {state.kind === "result" && (
+          <ResultCard
+            result={state.result}
+            exportSection={
+              <ExportPanel
+                result={state.result}
+                prompt={prompt}
+                onPromptChange={setPrompt}
+                customPrompt={customPrompt}
+                onCustomPromptChange={setCustomPrompt}
+              />
+            }
+          />
+        )}
       </div>
     </>
   );
