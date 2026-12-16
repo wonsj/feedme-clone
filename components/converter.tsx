@@ -1,10 +1,13 @@
 "use client";
 
 import { AlertCircleIcon, LinkIcon, RotateCwIcon, XIcon } from "lucide-react";
-import { useRef, useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 
+import { saveArticle } from "@/app/saved/actions";
 import { ExportPanel, type PromptChoice } from "@/components/export-panel";
 import { ResultCard } from "@/components/result-card";
+import { SaveButton, type SaveState } from "@/components/save-button";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -17,7 +20,14 @@ import {
 } from "@/components/ui/input-group";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
+import { toast } from "@/components/ui/toast";
 import type { ConvertResponse, ConvertResult } from "@/lib/convert/types";
+import {
+  isResumingSave,
+  RESUME_SAVE_PATH,
+  stashPendingSave,
+  takePendingSave,
+} from "@/lib/pending-save";
 import { normalizeUrl } from "@/lib/url";
 
 type ConvertState =
@@ -46,13 +56,69 @@ export function Converter() {
   const [lastHref, setLastHref] = useState("");
   const [prompt, setPrompt] = useState<PromptChoice | null>(null);
   const [customPrompt, setCustomPrompt] = useState("");
+  const [saveState, setSaveState] = useState<SaveState>("idle");
   const inputRef = useRef<HTMLInputElement>(null);
+  const router = useRouter();
 
   const loading = state.kind === "loading";
   const invalid = state.kind === "invalid";
 
+  async function save(result: ConvertResult) {
+    setSaveState("saving");
+    const { status } = await saveArticle(result).catch(() => ({
+      status: "error" as const,
+    }));
+    if (status === "unauthenticated") {
+      // Sign-in leaves this page; keep the result so it can be saved after.
+      stashPendingSave(result);
+      router.push(`/auth/login?next=${encodeURIComponent(RESUME_SAVE_PATH)}`);
+      return;
+    }
+    if (status === "error") {
+      setSaveState("idle");
+      toast.add({
+        title: "저장하지 못했어요",
+        description: "잠시 후 다시 시도해 주세요.",
+        type: "error",
+      });
+      return;
+    }
+    setSaveState("saved");
+    toast.add({
+      title: status === "replaced" ? "최신 내용으로 바꿨어요" : "저장했어요",
+      description:
+        status === "replaced"
+          ? "저장한 글 목록 맨 위로 옮겼어요."
+          : "저장한 글에서 언제든 다시 볼 수 있어요.",
+      type: "success",
+      actionProps: {
+        children: "목록 보기",
+        onClick: () => router.push("/saved"),
+      },
+    });
+  }
+
+  // Back from sign-in with a result waiting: show it again and save it.
+  useEffect(() => {
+    if (!isResumingSave()) return;
+    router.replace("/");
+    const pending = takePendingSave();
+    if (!pending) return;
+    // sessionStorage exists only in the browser, so the restore cannot be
+    // initial state; apply it right after mount instead.
+    queueMicrotask(() => {
+      setUrl(normalizeUrl(pending.url)?.display ?? pending.url);
+      setLastHref(pending.url);
+      setState({ kind: "result", result: pending });
+      void save(pending);
+    });
+    // Runs once on arrival; save() only reads stable setters and the router.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   async function run(href: string) {
     setLastHref(href);
+    setSaveState("idle");
     setState({ kind: "loading" });
     const response = await requestConversion(href);
     if (response.ok) {
@@ -91,6 +157,7 @@ export function Converter() {
     setLastHref("");
     setPrompt(null);
     setCustomPrompt("");
+    setSaveState("idle");
     inputRef.current?.focus();
   }
 
@@ -165,6 +232,12 @@ export function Converter() {
                 onPromptChange={setPrompt}
                 customPrompt={customPrompt}
                 onCustomPromptChange={setCustomPrompt}
+                fileActions={
+                  <SaveButton
+                    state={saveState}
+                    onSave={() => void save(state.result)}
+                  />
+                }
               />
             }
           />

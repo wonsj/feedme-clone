@@ -9,6 +9,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import Home from "@/app/page";
+import type { SaveArticleResult } from "@/app/saved/actions";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Toaster } from "@/components/ui/toast";
 import type { ConvertResponse, ConvertResult } from "@/lib/convert/types";
@@ -51,6 +52,14 @@ const WIKI: ConvertResult = {
   published: "",
   markdown: "**마크다운**은 경량 마크업 언어다.",
 };
+
+const nav = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ ...nav, refresh: vi.fn() }),
+}));
+
+const saveArticle = vi.hoisted(() => vi.fn());
+vi.mock("@/app/saved/actions", () => ({ saveArticle }));
 
 let fetchMock: ReturnType<typeof vi.fn>;
 
@@ -95,6 +104,11 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  saveArticle.mockReset();
+  nav.push.mockReset();
+  nav.replace.mockReset();
+  sessionStorage.clear();
+  window.history.replaceState(null, "", "/");
 });
 
 describe("입력과 지우기", () => {
@@ -627,3 +641,190 @@ describe("다크모드", () => {
     expect(localStorage.getItem("theme")).toBe("light");
   });
 });
+
+describe("저장", () => {
+  const saveButton = () =>
+    screen.getByRole("button", { name: /^(저장|저장 중…|저장됨)$/ });
+
+  function saveResolvesWith(...results: SaveArticleResult[]) {
+    for (const result of results) saveArticle.mockResolvedValueOnce(result);
+  }
+
+  it("결과 카드 내보내기 행에 복사하기, .md 다운로드, 저장이 이 순서로 보인다", async () => {
+    respondWith({ ok: true, result: BLOG });
+    renderApp();
+    await convert(BLOG.url);
+
+    const row = screen.getByRole("button", { name: "복사하기" }).parentElement!;
+    expect(
+      within(row)
+        .getAllByRole("button")
+        .map((button) => button.textContent)
+    ).toEqual(["복사하기", ".md 다운로드", "저장"]);
+  });
+
+  it("저장하면 저장 중…으로 바뀌어 누를 수 없고, 끝나면 저장됨이 되어 다시 누를 수 없다", async () => {
+    let finish!: (result: SaveArticleResult) => void;
+    saveArticle.mockImplementationOnce(
+      () => new Promise<SaveArticleResult>((resolve) => (finish = resolve))
+    );
+    respondWith({ ok: true, result: BLOG });
+    renderApp();
+    await convert(BLOG.url);
+
+    fireEvent.click(saveButton());
+    expect(saveButton()).toHaveTextContent("저장 중…");
+    expect(saveButton()).toBeDisabled();
+
+    await act(async () => finish({ status: "saved" }));
+    expect(saveButton()).toHaveTextContent("저장됨");
+    expect(saveButton()).toBeDisabled();
+    fireEvent.click(saveButton());
+    expect(saveArticle).toHaveBeenCalledTimes(1);
+  });
+
+  it("처음 저장하면 저장했어요 토스트를 띄우고, 목록 보기는 저장한 글 목록으로 간다", async () => {
+    saveResolvesWith({ status: "saved" });
+    respondWith({ ok: true, result: BLOG });
+    renderApp();
+    await convert(BLOG.url);
+    fireEvent.click(saveButton());
+
+    expect(await screen.findByText("저장했어요")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "목록 보기" }));
+    expect(nav.push).toHaveBeenCalledWith("/saved");
+  });
+
+  it("이미 저장한 URL이면 최신 내용으로 바꿨어요를 알린다", async () => {
+    saveResolvesWith({ status: "replaced" });
+    respondWith({ ok: true, result: WIKI });
+    renderApp();
+    await convert(WIKI.url);
+    fireEvent.click(saveButton());
+
+    expect(await screen.findByText("최신 내용으로 바꿨어요")).toBeVisible();
+    expect(screen.getByRole("button", { name: "목록 보기" })).toBeVisible();
+  });
+
+  it("저장에 실패하면 오류 토스트를 띄우고 저장 버튼으로 돌아온다", async () => {
+    saveResolvesWith({ status: "error" });
+    respondWith({ ok: true, result: BLOG });
+    renderApp();
+    await convert(BLOG.url);
+    fireEvent.click(saveButton());
+
+    expect(await screen.findByText("저장하지 못했어요")).toBeVisible();
+    expect(saveButton()).toHaveTextContent("저장");
+    expect(saveButton()).toBeEnabled();
+  });
+
+  it("다른 URL로 다시 변환하거나 지우면 저장 버튼이 다시 저장에서 시작한다", async () => {
+    saveResolvesWith({ status: "saved" }, { status: "saved" });
+    respondWith(
+      { ok: true, result: BLOG },
+      { ok: true, result: WIKI },
+      { ok: true, result: BLOG }
+    );
+    renderApp();
+    await convert(BLOG.url);
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(saveButton()).toHaveTextContent("저장됨"));
+
+    typeUrl("ko.wikipedia.org/wiki/마크다운");
+    fireEvent.click(submitButton());
+    await screen.findByRole("heading", { level: 2, name: "마크다운" });
+    expect(saveButton()).toHaveTextContent("저장");
+    expect(saveButton()).toBeEnabled();
+
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(saveButton()).toHaveTextContent("저장됨"));
+    fireEvent.click(screen.getByRole("button", { name: "지우기" }));
+    await convert(BLOG.url);
+    expect(saveButton()).toHaveTextContent("저장");
+  });
+
+  it("프롬프트를 골라도 저장 내용에는 변환 결과만 담긴다", async () => {
+    saveResolvesWith({ status: "saved" });
+    respondWith({ ok: true, result: BLOG });
+    renderApp();
+    await convert(BLOG.url);
+    fireEvent.click(screen.getByRole("button", { name: "직접 입력" }));
+    fireEvent.change(
+      screen.getByRole("textbox", { name: "직접 입력한 프롬프트" }),
+      { target: { value: "핵심만" } }
+    );
+    fireEvent.click(saveButton());
+
+    await screen.findByText("저장했어요");
+    expect(saveArticle).toHaveBeenCalledWith(BLOG);
+  });
+
+  it("로그인되지 않았으면 결과를 이 탭에 맡기고 로그인 화면으로 보낸다", async () => {
+    saveResolvesWith({ status: "unauthenticated" });
+    respondWith({ ok: true, result: BLOG });
+    renderApp();
+    await convert(BLOG.url);
+    fireEvent.click(saveButton());
+
+    await waitFor(() =>
+      expect(nav.push).toHaveBeenCalledWith(
+        `/auth/login?next=${encodeURIComponent("/?resume=save")}`
+      )
+    );
+    expect(screen.queryByText("저장하지 못했어요")).toBeNull();
+  });
+
+  it("로그인을 마치고 돌아오면 같은 결과를 되살리고 저장까지 끝낸다", async () => {
+    saveResolvesWith({ status: "unauthenticated" }, { status: "saved" });
+    respondWith({ ok: true, result: BLOG });
+    const first = renderApp();
+    await convert(BLOG.url);
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(nav.push).toHaveBeenCalled());
+    first.unmount();
+
+    window.history.replaceState(null, "", "/?resume=save");
+    renderApp();
+
+    expect(
+      await screen.findByRole("heading", { level: 2, name: BLOG.title })
+    ).toBeVisible();
+    expect(urlInput()).toHaveValue(BLOG.url);
+    await waitFor(() => expect(saveButton()).toHaveTextContent("저장됨"));
+    expect(await screen.findByText("저장했어요")).toBeVisible();
+    expect(saveArticle).toHaveBeenLastCalledWith(BLOG);
+    expect(nav.replace).toHaveBeenCalledWith("/");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("맡긴 결과 없이 돌아오면 아무것도 저장하지 않고 첫 화면을 보여 준다", async () => {
+    window.history.replaceState(null, "", "/?resume=save");
+    renderApp();
+
+    await waitFor(() => expect(nav.replace).toHaveBeenCalledWith("/"));
+    expect(saveArticle).not.toHaveBeenCalled();
+    expect(screen.queryByRole("article")).toBeNull();
+  });
+
+  it("맡긴 결과는 한 번만 되살린다", async () => {
+    saveResolvesWith({ status: "unauthenticated" }, { status: "saved" });
+    respondWith({ ok: true, result: BLOG });
+    const first = renderApp();
+    await convert(BLOG.url);
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(nav.push).toHaveBeenCalled());
+    first.unmount();
+
+    window.history.replaceState(null, "", "/?resume=save");
+    const second = renderApp();
+    await screen.findByText("저장했어요");
+    second.unmount();
+
+    window.history.replaceState(null, "", "/?resume=save");
+    renderApp();
+    await waitFor(() => expect(nav.replace).toHaveBeenCalledTimes(2));
+    expect(saveArticle).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("article")).toBeNull();
+  });
+});
+
