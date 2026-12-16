@@ -1,4 +1,5 @@
 import { Converter } from "@/components/converter";
+import { ThemeToggle } from "@/components/theme-toggle";
 
 export default function Home() {
   return (
@@ -13,6 +14,7 @@ export default function Home() {
           </span>
           feedme
         </div>
+        <ThemeToggle />
       </header>
 
       <main className="flex-1">
