@@ -58,16 +58,21 @@ export function Converter() {
   const [customPrompt, setCustomPrompt] = useState("");
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const inputRef = useRef<HTMLInputElement>(null);
+  // Bumped whenever the shown result changes, so a late save answer for an
+  // earlier result does not mark the current one as saved.
+  const saveGeneration = useRef(0);
   const router = useRouter();
 
   const loading = state.kind === "loading";
   const invalid = state.kind === "invalid";
 
   async function save(result: ConvertResult) {
+    const generation = saveGeneration.current;
     setSaveState("saving");
     const { status } = await saveArticle(result).catch(() => ({
       status: "error" as const,
     }));
+    if (generation !== saveGeneration.current) return;
     if (status === "unauthenticated") {
       // Sign-in leaves this page; keep the result so it can be saved after.
       stashPendingSave(result);
@@ -118,6 +123,7 @@ export function Converter() {
 
   async function run(href: string) {
     setLastHref(href);
+    saveGeneration.current++;
     setSaveState("idle");
     setState({ kind: "loading" });
     const response = await requestConversion(href);
@@ -157,6 +163,7 @@ export function Converter() {
     setLastHref("");
     setPrompt(null);
     setCustomPrompt("");
+    saveGeneration.current++;
     setSaveState("idle");
     inputRef.current?.focus();
   }
