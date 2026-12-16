@@ -31,6 +31,9 @@ export async function SiteHeader() {
       <nav aria-label="계정" className="flex items-center gap-1">
         {signedIn ? (
           <>
+            <Link href="/saved" className={navLink}>
+              저장한 글
+            </Link>
             <Link href="/settings" className={navLink}>
               설정
             </Link>
