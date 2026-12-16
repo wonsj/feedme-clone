@@ -6,6 +6,7 @@ import {
   ExternalLinkIcon,
   InfoIcon,
 } from "lucide-react";
+import { useRef } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -61,6 +62,8 @@ export function ExportPanel({
   const promptText =
     prompt === "custom" ? customPrompt.trim() : prompt ? PROMPT_PRESETS[prompt] : "";
   const long = isLongDocument(promptText, markdown);
+  // Focus the custom prompt only when the user picks it, not on every mount.
+  const focusCustom = useRef(false);
 
   function copy() {
     copyToClipboard(markdown).then(
@@ -149,9 +152,11 @@ export function ExportPanel({
         spacing={1.5}
         className="w-full flex-wrap"
         value={prompt ? [prompt] : []}
-        onValueChange={(value) =>
-          onPromptChange((value[0] as PromptChoice | undefined) ?? null)
-        }
+        onValueChange={(value) => {
+          const next = (value[0] as PromptChoice | undefined) ?? null;
+          focusCustom.current = next === "custom";
+          onPromptChange(next);
+        }}
       >
         {CHOICES.map((choice) => (
           <ToggleGroupItem
@@ -165,7 +170,12 @@ export function ExportPanel({
       </ToggleGroup>
       {prompt === "custom" && (
         <Input
-          autoFocus
+          ref={(input) => {
+            if (input && focusCustom.current) {
+              focusCustom.current = false;
+              input.focus();
+            }
+          }}
           aria-label="직접 입력한 프롬프트"
           placeholder="예: 핵심 주장 3가지를 표로 정리해줘"
           value={customPrompt}

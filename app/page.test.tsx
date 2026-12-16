@@ -553,6 +553,21 @@ describe("내보내기", () => {
     ).toHaveValue("핵심만");
   });
 
+  it("직접 입력이 선택된 채 다시 변환해도 포커스를 프롬프트 입력란으로 옮기지 않는다", async () => {
+    respondWith({ ok: true, result: BLOG }, { ok: true, result: WIKI });
+    renderApp();
+    await convert(BLOG.url);
+    fireEvent.click(presetChip("직접 입력"));
+    urlInput().focus();
+    typeUrl("ko.wikipedia.org/wiki/마크다운");
+    fireEvent.submit(urlInput().closest("form")!);
+    await screen.findByRole("heading", { level: 2, name: "마크다운" });
+
+    expect(
+      screen.getByRole("textbox", { name: "직접 입력한 프롬프트" })
+    ).not.toHaveFocus();
+  });
+
   it("지우기는 프롬프트 선택과 직접 입력 프롬프트도 초기 상태로 돌린다", async () => {
     respondWith({ ok: true, result: BLOG }, { ok: true, result: BLOG });
     renderApp();
