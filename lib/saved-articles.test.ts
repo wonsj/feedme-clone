@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { formatSavedDate, toSavedArticleRow } from "@/lib/saved-articles";
+import {
+  formatSavedDate,
+  isSavedArticleId,
+  toSavedArticleRow,
+} from "@/lib/saved-articles";
 
 const RESULT = {
   url: "https://haneul.dev/posts/local-first-again",
@@ -45,5 +49,13 @@ describe("formatSavedDate", () => {
     expect(formatSavedDate("2026-12-15T15:30:00.123456+00:00")).toBe(
       "2026. 12. 16."
     );
+  });
+});
+
+describe("isSavedArticleId", () => {
+  it("uuid 형태만 저장한 글의 id로 받는다", () => {
+    expect(isSavedArticleId("0b6f1c3e-6a0f-4d7e-9a43-6f1f2d1c9a01")).toBe(true);
+    expect(isSavedArticleId("1 or 1=1")).toBe(false);
+    expect(isSavedArticleId("")).toBe(false);
   });
 });

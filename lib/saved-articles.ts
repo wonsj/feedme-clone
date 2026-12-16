@@ -46,3 +46,9 @@ const SAVED_DATE = new Intl.DateTimeFormat("ko-KR", {
 /** "2026. 12. 15." in Korean time. */
 export const formatSavedDate = (iso: string) =>
   SAVED_DATE.format(new Date(iso));
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Saved article ids are uuids; anything else cannot name one. */
+export const isSavedArticleId = (id: unknown): id is string =>
+  typeof id === "string" && UUID.test(id);
