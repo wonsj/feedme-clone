@@ -1,4 +1,11 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import Home from "@/app/page";
@@ -564,5 +571,43 @@ describe("내보내기", () => {
     expect(
       screen.getByRole("textbox", { name: "직접 입력한 프롬프트" })
     ).toHaveValue("");
+  });
+});
+
+describe("다크모드", () => {
+  afterEach(() => {
+    document.documentElement.classList.remove("dark");
+    localStorage.clear();
+  });
+
+  it("헤더 토글로 라이트와 다크를 바꾸고, 접근성 이름이 다음 동작을 알려 준다", async () => {
+    renderApp();
+    const toggle = screen.getByRole("button", { name: "다크 모드로 전환" });
+
+    fireEvent.click(toggle);
+    expect(document.documentElement).toHaveClass("dark");
+    await waitFor(() => expect(toggle).toHaveAccessibleName("라이트 모드로 전환"));
+
+    fireEvent.click(toggle);
+    expect(document.documentElement).not.toHaveClass("dark");
+    await waitFor(() => expect(toggle).toHaveAccessibleName("다크 모드로 전환"));
+  });
+
+  it("이미 다크로 시작했으면 라이트 모드로 전환을 알린다", () => {
+    document.documentElement.classList.add("dark");
+    renderApp();
+    expect(
+      screen.getByRole("button", { name: "라이트 모드로 전환" })
+    ).toBeVisible();
+  });
+
+  it("토글로 고른 값을 이 브라우저에 기억한다", async () => {
+    renderApp();
+    fireEvent.click(screen.getByRole("button", { name: "다크 모드로 전환" }));
+    expect(localStorage.getItem("theme")).toBe("dark");
+    fireEvent.click(
+      await screen.findByRole("button", { name: "라이트 모드로 전환" })
+    );
+    expect(localStorage.getItem("theme")).toBe("light");
   });
 });

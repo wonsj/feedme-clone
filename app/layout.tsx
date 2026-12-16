@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { Geist_Mono, Inter } from "next/font/google";
 import "./globals.css";
+import { InlineScript } from "@/components/inline-script";
+import { THEME_INIT_SCRIPT } from "@/components/theme-toggle";
 import { Toaster } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 
@@ -21,6 +23,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="ko"
+      // The init script sets the theme class before React hydrates.
+      suppressHydrationWarning
       className={cn(
         "h-full",
         "antialiased",
@@ -29,6 +33,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         inter.variable
       )}
     >
+      <head>
+        <InlineScript html={THEME_INIT_SCRIPT} />
+      </head>
       <body className="flex min-h-full flex-col break-keep">
         <Toaster>{children}</Toaster>
       </body>
