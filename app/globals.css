@@ -128,3 +128,79 @@
     @apply font-sans;
   }
 }
+/* Rendered body of a 변환 결과 (MarkdownView). Semantic tokens only. */
+@layer components {
+  .markdown-body {
+    @apply text-[15px] leading-7 wrap-anywhere;
+  }
+  .markdown-body > :first-child {
+    @apply mt-0;
+  }
+  .markdown-body h1 {
+    @apply mt-8 mb-3 text-xl leading-snug font-semibold tracking-tight;
+  }
+  .markdown-body h2 {
+    @apply mt-7 mb-2.5 text-[19px] leading-snug font-semibold tracking-tight;
+  }
+  .markdown-body h3 {
+    @apply mt-5 mb-2 text-base font-semibold;
+  }
+  .markdown-body h4,
+  .markdown-body h5,
+  .markdown-body h6 {
+    @apply mt-4 mb-2 text-[15px] font-semibold;
+  }
+  .markdown-body p,
+  .markdown-body ul,
+  .markdown-body ol,
+  .markdown-body blockquote,
+  .markdown-body pre,
+  .markdown-body table,
+  .markdown-body figure {
+    @apply mb-3.5;
+  }
+  .markdown-body ul {
+    @apply list-disc pl-5.5;
+  }
+  .markdown-body ol {
+    @apply list-decimal pl-5.5;
+  }
+  .markdown-body li {
+    @apply my-1;
+  }
+  .markdown-body li > ul,
+  .markdown-body li > ol {
+    @apply mb-0;
+  }
+  .markdown-body a {
+    @apply text-foreground underline decoration-muted-foreground underline-offset-3;
+  }
+  .markdown-body blockquote {
+    @apply border-l-3 py-0.5 pl-3.5 text-muted-foreground;
+  }
+  .markdown-body code {
+    @apply rounded-sm bg-muted px-1.5 py-0.5 font-mono text-[13px];
+  }
+  .markdown-body pre {
+    @apply overflow-x-auto rounded-lg bg-muted px-3.5 py-3 leading-relaxed wrap-normal;
+  }
+  .markdown-body pre code {
+    @apply bg-transparent p-0;
+  }
+  .markdown-body table {
+    @apply block w-full max-w-full overflow-x-auto border-collapse text-sm;
+  }
+  .markdown-body th,
+  .markdown-body td {
+    @apply border px-2.5 py-1.5 text-left whitespace-nowrap;
+  }
+  .markdown-body th {
+    @apply bg-muted font-semibold;
+  }
+  .markdown-body img {
+    @apply h-auto max-w-full rounded-lg;
+  }
+  .markdown-body hr {
+    @apply my-6;
+  }
+}
