@@ -6,7 +6,7 @@ import {
   ExternalLinkIcon,
   InfoIcon,
 } from "lucide-react";
-import { useRef } from "react";
+import { useRef, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -51,12 +51,15 @@ export function ExportPanel({
   onPromptChange,
   customPrompt,
   onCustomPromptChange,
+  fileActions,
 }: {
   result: ConvertResult;
   prompt: PromptChoice | null;
   onPromptChange: (prompt: PromptChoice | null) => void;
   customPrompt: string;
   onCustomPromptChange: (value: string) => void;
+  /** Extra buttons after 복사하기 and .md 다운로드, such as 저장. */
+  fileActions?: ReactNode;
 }) {
   const markdown = buildExportMarkdown(result);
   const promptText =
@@ -135,6 +138,7 @@ export function ExportPanel({
           <DownloadIcon data-icon="inline-start" aria-hidden="true" />
           .md 다운로드
         </Button>
+        {fileActions}
       </div>
 
       <Separator />

@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/card";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { RESUME_SAVE_PATH } from "@/lib/pending-save";
 import { safeNextPath } from "@/lib/safe-next-path";
 import { createClient } from "@/lib/supabase/client";
 
@@ -52,7 +53,11 @@ export function LoginForm({ next }: { next?: string }) {
     <Card>
       <CardHeader>
         <CardTitle className="text-lg">로그인</CardTitle>
-        <CardDescription>이메일과 비밀번호를 입력하세요.</CardDescription>
+        <CardDescription>
+          {next === RESUME_SAVE_PATH
+            ? "로그인하면 보던 글을 바로 저장해요."
+            : "이메일과 비밀번호를 입력하세요."}
+        </CardDescription>
       </CardHeader>
       <CardContent>
         <form onSubmit={handleLogin}>
