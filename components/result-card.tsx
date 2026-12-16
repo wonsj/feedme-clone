@@ -5,6 +5,7 @@ import { MarkdownView } from "@/components/markdown-view";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import type { ConvertResult } from "@/lib/convert/types";
+import { formatSavedDate } from "@/lib/saved-articles";
 
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -18,17 +19,20 @@ function formatPublished(value: string): string {
   }).format(date);
 }
 
+/** "사이트 · 도메인", or the domain alone when the site adds nothing. */
+export const siteLabel = (site: string, domain: string) =>
+  site && site !== domain ? `${site} · ${domain}` : domain;
+
 export function ResultCard({
   result,
   exportSection,
+  savedAt,
 }: {
   result: ConvertResult;
   exportSection?: ReactNode;
+  /** When the result is a 저장한 글, its save time ends the meta line. */
+  savedAt?: string;
 }) {
-  const siteLabel =
-    result.site && result.site !== result.domain
-      ? `${result.site} · ${result.domain}`
-      : result.domain;
   const badge = (result.site || result.domain).charAt(0).toUpperCase();
 
   return (
@@ -41,7 +45,9 @@ export function ResultCard({
           >
             {badge}
           </span>
-          <span className="truncate">{siteLabel}</span>
+          <span className="truncate">
+            {siteLabel(result.site, result.domain)}
+          </span>
           <a
             href={result.url}
             target="_blank"
@@ -67,6 +73,7 @@ export function ResultCard({
             <span>{formatPublished(result.published)}</span>
           )}
           <span>{result.markdown.length.toLocaleString("ko-KR")}자</span>
+          {savedAt && <span>{formatSavedDate(savedAt)} 저장</span>}
         </div>
       </CardHeader>
       {exportSection}
