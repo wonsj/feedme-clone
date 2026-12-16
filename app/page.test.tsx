@@ -9,6 +9,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import Home from "@/app/page";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { Toaster } from "@/components/ui/toast";
 import type { ConvertResponse, ConvertResult } from "@/lib/convert/types";
 
@@ -595,8 +596,8 @@ describe("다크모드", () => {
     localStorage.clear();
   });
 
-  it("헤더 토글로 라이트와 다크를 바꾸고, 접근성 이름이 다음 동작을 알려 준다", async () => {
-    renderApp();
+  it("토글로 라이트와 다크를 바꾸고, 접근성 이름이 다음 동작을 알려 준다", async () => {
+    render(<ThemeToggle />);
     const toggle = screen.getByRole("button", { name: "다크 모드로 전환" });
 
     fireEvent.click(toggle);
@@ -610,14 +611,14 @@ describe("다크모드", () => {
 
   it("이미 다크로 시작했으면 라이트 모드로 전환을 알린다", () => {
     document.documentElement.classList.add("dark");
-    renderApp();
+    render(<ThemeToggle />);
     expect(
       screen.getByRole("button", { name: "라이트 모드로 전환" })
     ).toBeVisible();
   });
 
   it("토글로 고른 값을 이 브라우저에 기억한다", async () => {
-    renderApp();
+    render(<ThemeToggle />);
     fireEvent.click(screen.getByRole("button", { name: "다크 모드로 전환" }));
     expect(localStorage.getItem("theme")).toBe("dark");
     fireEvent.click(

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Geist_Mono, Inter } from "next/font/google";
 import "./globals.css";
 import { InlineScript } from "@/components/inline-script";
+import { SiteHeader } from "@/components/site-header";
 import { THEME_INIT_SCRIPT } from "@/components/theme-toggle";
 import { Toaster } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
@@ -37,7 +38,12 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <InlineScript html={THEME_INIT_SCRIPT} />
       </head>
       <body className="flex min-h-full flex-col break-keep">
-        <Toaster>{children}</Toaster>
+        <Toaster>
+          <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-4 pt-3 pb-10 sm:px-6">
+            <SiteHeader />
+            {children}
+          </div>
+        </Toaster>
       </body>
     </html>
   );
