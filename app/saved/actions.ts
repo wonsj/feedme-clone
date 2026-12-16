@@ -1,7 +1,7 @@
 "use server";
 
 import type { ConvertResult } from "@/lib/convert/types";
-import { toSavedArticleRow } from "@/lib/saved-articles";
+import { isSavedArticleId, toSavedArticleRow } from "@/lib/saved-articles";
 import { createClient } from "@/lib/supabase/server";
 
 export type SaveArticleResult = {
@@ -30,4 +30,19 @@ export async function saveArticle(
   // The update trigger moves saved_at past created_at only on a re-save.
   const replaced = Date.parse(data.saved_at) > Date.parse(data.created_at);
   return { status: replaced ? "replaced" : "saved" };
+}
+
+/** Delete one of the signed-in user's saved articles. */
+export async function deleteSavedArticle(
+  id: string
+): Promise<{ ok: boolean }> {
+  if (!isSavedArticleId(id)) return { ok: false };
+
+  const supabase = await createClient();
+  const { data: auth } = await supabase.auth.getClaims();
+  if (!auth?.claims?.sub) return { ok: false };
+
+  // RLS limits the delete to the caller's own rows.
+  const { error } = await supabase.from("saved_articles").delete().eq("id", id);
+  return { ok: !error };
 }
