@@ -1,0 +1,881 @@
+<!--
+  prototype shell: the review chrome every prototype starts from.
+
+  Keep this comment in the prototype you grow from here: it is the contract,
+  and later turns work from that file rather than from this one.
+
+  Contract (extend product screens; keep the review shell):
+  - Product:  .sh-stage contains only end-user product UI. Keep review notes,
+               rationale, instructions, and approval controls in conversation.
+  - Screens:  <section data-screen="slug" data-title="Label"> inside .sh-stage.
+               The selector, arrow keys, and #hash routing build themselves.
+               Use one option per product destination or distinct surface,
+               named by its product role. Keep baselines, variants, comparison
+               labels, steps, indexes, and progress out of names and states.
+               Links may use href="#slug".
+  - States:   "Default" is automatic. A screen declares only representative
+               presets in data-states="Empty,Error". Use natural, screen-specific
+               names. Reserve presets for important multi-step results, forced
+               data or errors, or materially different structure; keep one-click
+               and transient states as interactions. Use data-when="Empty" on
+               preset-only elements. Call prototypeShell.setState("Name") on
+               entry and setState("Default") on exit, including when repeated
+               actions cross a preset condition.
+  - Viewport: "vp (m)" cycles full / 390 / 768. The 390 preset is a
+               fixed-height, internally scrolling phone frame. Start a
+               mobile-first prototype by adding class="sh-vp-390" to <body>
+               (or a bootstrap classList.add before the chrome script runs).
+  - Pinning:  keep in-frame bars (tab bars, CTAs) inside the phone with
+               position: sticky; position: fixed pins to the browser window.
+  - Tokens:   replace the project-tokens block with project tokens copied
+               verbatim. Map differing names to --background, --foreground, and
+               --font afterwards; replace network fonts with a system stack and
+               note that substitution. Without a design system, keep this
+               palette as the finished style. When the project ships dark
+               tokens, copy them under .sh-theme-dark, which the shell sets
+               on both the root element and body, so :root.sh-theme-dark and
+               body.sh-theme-dark work too. A .dark class or a
+               prefers-color-scheme media query copied verbatim would follow
+               the reviewer's system instead of the toggle.
+  - Theme:    the light / dark switch (t) changes the product surface only.
+               It appears only when a .sh-theme-dark rule declares dark tokens,
+               so a prototype without them carries no theme control. Prototypes
+               always load light; the review bar keeps its own dark styling in
+               both themes so it still reads as chrome.
+  - Placeholders: .wf-pic stands in for pictures the prototype has no real
+               files for. Use real text everywhere text belongs.
+
+  - Chrome:   Keep exactly the screen selector, selected-screen state selector,
+               viewport cycle, and theme toggle.
+
+  Self-contained by design: no build, no framework, no network.
+-->
+<meta charset="utf-8">
+<title>Prototype — 저장한 글</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  /* ── project tokens: copied verbatim from app/globals.css (:root / .dark) ──
+     Inter (next/font/google) is replaced with a system stack. */
+  :root {
+    --background: oklch(1 0 0);
+    --foreground: oklch(0.145 0 0);
+    --card: oklch(1 0 0);
+    --card-foreground: oklch(0.145 0 0);
+    --popover: oklch(1 0 0);
+    --popover-foreground: oklch(0.145 0 0);
+    --primary: oklch(0.205 0 0);
+    --primary-foreground: oklch(0.985 0 0);
+    --secondary: oklch(0.97 0 0);
+    --secondary-foreground: oklch(0.205 0 0);
+    --muted: oklch(0.97 0 0);
+    --muted-foreground: oklch(0.556 0 0);
+    --accent: oklch(0.97 0 0);
+    --accent-foreground: oklch(0.205 0 0);
+    --destructive: oklch(0.577 0.245 27.325);
+    --border: oklch(0.922 0 0);
+    --input: oklch(0.922 0 0);
+    --ring: oklch(0.708 0 0);
+    --radius: 0.625rem;
+    --font: "Inter", system-ui, -apple-system, "Segoe UI", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  .sh-theme-dark {
+    --background: oklch(0.145 0 0);
+    --foreground: oklch(0.985 0 0);
+    --card: oklch(0.205 0 0);
+    --card-foreground: oklch(0.985 0 0);
+    --popover: oklch(0.205 0 0);
+    --popover-foreground: oklch(0.985 0 0);
+    --primary: oklch(0.922 0 0);
+    --primary-foreground: oklch(0.205 0 0);
+    --secondary: oklch(0.269 0 0);
+    --secondary-foreground: oklch(0.985 0 0);
+    --muted: oklch(0.269 0 0);
+    --muted-foreground: oklch(0.708 0 0);
+    --accent: oklch(0.269 0 0);
+    --accent-foreground: oklch(0.985 0 0);
+    --destructive: oklch(0.704 0.191 22.216);
+    --border: oklch(1 0 0 / 10%);
+    --input: oklch(1 0 0 / 15%);
+    --ring: oklch(0.556 0 0);
+  }
+
+  /* ── review chrome (sh-*): keep; extend product styles elsewhere ── */
+  * { box-sizing: border-box }
+  body {
+    margin: 0; padding: 0 0 40px;
+    background: var(--background, #f6f6f6); color: var(--foreground, #3a3a3a);
+    font-family: var(--font, system-ui, sans-serif);
+  }
+  .sh-bar {
+    position: sticky; top: 0; z-index: 999;
+    display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+    padding: 8px 12px; background: #191a1c; color: #d7d7d7;
+    font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  .sh-bar b, .sh-control-label { color: #8a8f98; font-weight: 500 }
+  .sh-control { display: inline-flex; gap: 5px; align-items: center }
+  .sh-bar button {
+    border: 1px solid #3a3d42; background: none; color: inherit;
+    font: inherit; padding: 2px 9px; border-radius: 99px; cursor: pointer;
+  }
+  .sh-bar select {
+    width: 170px; border: 1px solid #3a3d42; background: #232428; color: inherit;
+    font: inherit; padding: 3px 28px 3px 9px; border-radius: 7px; cursor: pointer;
+    color-scheme: dark;
+  }
+  #sh-screen { width: 190px }
+  #sh-state { width: 220px }
+  .sh-bar button.on { background: #d7d7d7; color: #191a1c; border-color: #d7d7d7 }
+  .sh-theme { display: inline-flex; border: 1px solid #3a3d42; border-radius: 99px; overflow: hidden }
+  .sh-theme button { border: 0; border-radius: 0; padding: 2px 10px }
+  .sh-spacer { flex: 1 }
+  .sh-stage { max-width: 960px; margin: 0 auto; padding: 12px 16px 0 }
+  [hidden] { display: none !important }
+
+  /* viewport presets */
+  .sh-vp-390 .sh-stage {
+    max-width: 390px; background: var(--background, #f6f6f6);
+    border: 10px solid #191a1c; border-radius: 28px;
+    padding: 16px 12px; height: min(844px, calc(100dvh - 52px));
+    overflow-y: auto; margin-top: 12px;
+  }
+  .sh-vp-768 .sh-stage {
+    max-width: 768px; border: 1px solid #c4c4c4; border-radius: 12px;
+    padding: 16px; margin-top: 12px;
+  }
+
+  /* placeholders */
+  .wf-pic  { border-radius: 4px; background:
+             repeating-linear-gradient(45deg, #e9e9e9, #e9e9e9 6px, #f2f2f2 6px, #f2f2f2 12px) }
+  .sh-theme-dark .wf-pic { background: repeating-linear-gradient(45deg,
+             color-mix(in srgb, var(--foreground) 16%, transparent) 0 6px,
+             color-mix(in srgb, var(--foreground) 8%, transparent) 6px 12px) }
+
+  /* ── product styles (shadcn base-vega look, semantic tokens only) ── */
+  .app { max-width: 768px; margin: 0 auto; font-size: 14px; line-height: 1.5; position: relative; word-break: keep-all }
+  .app svg { width: 16px; height: 16px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
+  .app-header { display: flex; align-items: center; justify-content: space-between; padding: 8px 0 16px; border-bottom: 1px solid var(--border) }
+  .wordmark { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 16px; letter-spacing: -0.01em }
+  .wordmark .mark { display: grid; place-items: center; width: 28px; height: 28px; border-radius: calc(var(--radius) * 0.8); background: var(--primary); color: var(--primary-foreground); font: 600 13px/1 var(--font-mono) }
+  .intro { padding: 40px 0 20px }
+  .intro h1 { margin: 0 0 8px; font-size: 28px; line-height: 1.25; letter-spacing: -0.02em; font-weight: 600; text-wrap: balance }
+  .intro p { margin: 0; color: var(--muted-foreground); font-size: 15px; text-wrap: pretty }
+
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 36px; padding: 0 10px; border-radius: calc(var(--radius) * 0.8); border: 1px solid transparent; font: 500 14px/1 var(--font); white-space: nowrap; cursor: pointer; transition: background .15s, opacity .15s; color: inherit; background: none }
+  .btn:focus-visible, .input:focus-visible, .toggle:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 50%, transparent); border-color: var(--ring) }
+  .btn:disabled { opacity: .5; pointer-events: none }
+  .btn-default { background: var(--primary); color: var(--primary-foreground) }
+  .btn-default:hover { background: color-mix(in oklch, var(--primary) 80%, transparent) }
+  .btn-outline { border-color: var(--border); background: var(--background); box-shadow: 0 1px 2px rgb(0 0 0 / 5%) }
+  .sh-theme-dark .btn-outline { border-color: var(--input); background: color-mix(in oklch, var(--input) 30%, transparent) }
+  .btn-outline:hover { background: var(--muted) }
+  .btn-ghost:hover { background: var(--muted) }
+  .btn-lg { height: 40px; padding: 0 14px }
+  .btn-icon { width: 36px; padding: 0 }
+  .btn-icon-sm { width: 28px; height: 28px; padding: 0; border-radius: calc(var(--radius) * 0.6) }
+  .btn-icon-sm svg { width: 14px; height: 14px }
+
+  .url-form { display: flex; gap: 8px; align-items: flex-start }
+  .field { flex: 1; min-width: 0 }
+  .input-group { display: flex; align-items: center; height: 40px; border: 1px solid var(--input); border-radius: calc(var(--radius) * 0.8); background: var(--background); box-shadow: 0 1px 2px rgb(0 0 0 / 5%); padding: 0 4px 0 10px; gap: 6px; color: var(--muted-foreground) }
+  .sh-theme-dark .input-group, .sh-theme-dark .input { background: color-mix(in oklch, var(--input) 30%, transparent) }
+  .input-group:focus-within { border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 50%, transparent) }
+  .input-group[aria-invalid="true"] { border-color: var(--destructive); box-shadow: 0 0 0 3px color-mix(in oklch, var(--destructive) 20%, transparent) }
+  .input-group input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: none; color: var(--foreground); font: 15px var(--font) }
+  .input-group input::placeholder, .input::placeholder { color: var(--muted-foreground) }
+  .input-group input:disabled { opacity: .6 }
+  .field-error { margin: 6px 2px 0; font-size: 13px; color: var(--destructive) }
+  .input { width: 100%; height: 36px; border: 1px solid var(--input); border-radius: calc(var(--radius) * 0.8); background: var(--background); padding: 0 10px; color: var(--foreground); font: 14px var(--font); box-shadow: 0 1px 2px rgb(0 0 0 / 5%) }
+  .spin { animation: spin 1s linear infinite }
+  @keyframes spin { to { transform: rotate(360deg) } }
+
+  .status { margin-top: 24px }
+  .alert { display: grid; grid-template-columns: 16px 1fr; gap: 2px 10px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); color: var(--destructive) }
+  .alert svg { margin-top: 2px }
+  .alert-title { font-weight: 500 }
+  .alert-desc { grid-column: 2; color: color-mix(in oklch, var(--destructive) 85%, var(--foreground)); font-size: 13px }
+  .alert-actions { grid-column: 2; margin-top: 8px }
+  .alert-actions .btn { color: var(--foreground) }
+
+  .card { border: 1px solid var(--border); border-radius: calc(var(--radius) * 1.4); background: var(--card); color: var(--card-foreground); overflow: hidden }
+  .doc-head { padding: 20px 20px 16px }
+  .doc-site { display: flex; align-items: center; gap: 8px; color: var(--muted-foreground); font-size: 13px; min-width: 0 }
+  .favicon { width: 16px; height: 16px; border-radius: 4px; flex-shrink: 0; display: grid; place-items: center; font: 600 10px/1 var(--font); background: var(--muted); color: var(--foreground) }
+  .doc-site .domain { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  .doc-site a { color: inherit; display: inline-flex; align-items: center; gap: 4px; text-decoration: none; margin-left: auto; flex-shrink: 0 }
+  .doc-site a:hover { color: var(--foreground); text-decoration: underline; text-underline-offset: 3px }
+  .doc-site a svg { width: 13px; height: 13px }
+  .doc-title { margin: 10px 0 6px; font-size: 22px; line-height: 1.3; font-weight: 600; letter-spacing: -0.015em; text-wrap: balance; overflow-wrap: anywhere }
+  .doc-meta { display: flex; flex-wrap: wrap; gap: 4px 0; color: var(--muted-foreground); font-size: 13px }
+  .doc-meta span + span::before { content: "·"; margin: 0 8px; opacity: .7 }
+  .doc-meta .author { color: var(--foreground); font-weight: 500 }
+
+  .export { border-top: 1px solid var(--border); padding: 16px 20px; display: grid; gap: 14px; background: color-mix(in oklch, var(--muted) 45%, var(--card)) }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center }
+  .label { font-size: 13px; font-weight: 500; display: flex; align-items: baseline; gap: 6px }
+  .label small { font-weight: 400; color: var(--muted-foreground); font-size: 12px }
+  .toggle-group { display: flex; flex-wrap: wrap; gap: 6px }
+  .toggle { height: 32px; padding: 0 10px; border-radius: calc(var(--radius) * 0.8); border: 1px solid var(--border); background: var(--background); font: 500 13px/1 var(--font); color: var(--foreground); cursor: pointer; box-shadow: 0 1px 2px rgb(0 0 0 / 5%) }
+  .sh-theme-dark .toggle { border-color: var(--input); background: color-mix(in oklch, var(--input) 30%, transparent) }
+  .toggle:hover { background: var(--muted) }
+  .toggle[aria-pressed="true"] { background: var(--primary); color: var(--primary-foreground); border-color: var(--primary) }
+  .llm-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px }
+  .llm-buttons .btn { width: 100% }
+  .hint { margin: 0; font-size: 12px; color: var(--muted-foreground); display: flex; gap: 6px; align-items: flex-start }
+  .hint svg { width: 13px; height: 13px; margin-top: 2px }
+  .divider { height: 1px; background: var(--border); border: 0; margin: 0 }
+
+  .markdown { padding: 24px 20px 28px; border-top: 1px solid var(--border); font-size: 15px; line-height: 1.75; overflow-wrap: anywhere }
+  .markdown > :first-child { margin-top: 0 }
+  .markdown h2 { font-size: 19px; line-height: 1.4; margin: 28px 0 10px; font-weight: 600; letter-spacing: -0.01em }
+  .markdown h3 { font-size: 16px; margin: 22px 0 8px; font-weight: 600 }
+  .markdown p { margin: 0 0 14px }
+  .markdown ul, .markdown ol { margin: 0 0 14px; padding-left: 22px }
+  .markdown li { margin: 4px 0 }
+  .markdown a { color: var(--foreground); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--muted-foreground) }
+  .markdown blockquote { margin: 0 0 14px; padding: 2px 0 2px 14px; border-left: 3px solid var(--border); color: var(--muted-foreground) }
+  .markdown code { font-family: var(--font-mono); font-size: 13px; background: var(--muted); padding: 2px 5px; border-radius: 4px }
+  .markdown pre { background: var(--muted); border-radius: var(--radius); padding: 12px 14px; overflow-x: auto; margin: 0 0 14px; line-height: 1.6 }
+  .markdown pre code { background: none; padding: 0 }
+  .markdown table { width: 100%; border-collapse: collapse; margin: 0 0 14px; font-size: 14px; display: block; overflow-x: auto }
+  .markdown th, .markdown td { border: 1px solid var(--border); padding: 6px 10px; text-align: left; white-space: nowrap }
+  .markdown th { background: var(--muted); font-weight: 600 }
+  .markdown figure { margin: 0 0 14px }
+  .markdown figure .wf-pic { height: 180px; border-radius: var(--radius) }
+  .markdown figcaption { font-size: 13px; color: var(--muted-foreground); margin-top: 6px }
+
+  .skeleton { background: var(--muted); border-radius: calc(var(--radius) * 0.8); animation: pulse 1.6s ease-in-out infinite }
+  @keyframes pulse { 50% { opacity: .5 } }
+  .sk-block { padding: 20px; display: grid; gap: 10px }
+
+  .toaster { position: sticky; bottom: 16px; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; pointer-events: none; height: 0; overflow: visible; z-index: 50 }
+  .toaster-inner { position: absolute; bottom: 0; right: 0; display: grid; gap: 8px; width: min(360px, 100%) }
+  .toast { pointer-events: auto; display: grid; grid-template-columns: 16px 1fr; gap: 2px 10px; padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--popover); color: var(--popover-foreground); box-shadow: 0 8px 24px rgb(0 0 0 / 12%); font-size: 13px; animation: toast-in .2s ease-out }
+  .toast svg { margin-top: 1px }
+  .toast b { font-weight: 600 }
+  .toast p { grid-column: 2; margin: 0; color: var(--muted-foreground) }
+  kbd { font: 500 11px/1 var(--font-mono); border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px; padding: 2px 5px; background: var(--muted); color: var(--foreground) }
+  @keyframes toast-in { from { opacity: 0; transform: translateY(8px) } }
+
+  .app-footer { margin-top: 40px; padding-top: 16px; border-top: 1px solid var(--border); color: var(--muted-foreground); font-size: 12px }
+
+  /* narrow widths: stack the form, keep order */
+  .sh-vp-390 .intro { padding: 24px 0 16px }
+  .sh-vp-390 .intro h1 { font-size: 22px }
+  .sh-vp-390 .intro p { font-size: 14px }
+  .sh-vp-390 .url-form { flex-direction: column; align-items: stretch }
+  .sh-vp-390 .url-form > .btn { width: 100% }
+  .sh-vp-390 .doc-head, .sh-vp-390 .export { padding-left: 16px; padding-right: 16px }
+  .sh-vp-390 .markdown { padding: 20px 16px 24px }
+  .sh-vp-390 .doc-title { font-size: 19px }
+  .sh-vp-390 .row.files .btn { flex: 1 }
+  @media (max-width: 560px) {
+    .url-form { flex-direction: column; align-items: stretch }
+    .url-form > .btn { width: 100% }
+    .row.files .btn { flex: 1 }
+  }
+
+  /* ── saved-articles additions (same tokens, shadcn look) ── */
+  .nav { display: flex; align-items: center; gap: 2px }
+  .btn-sm { height: 32px; padding: 0 10px; font-size: 13px }
+  a.btn { text-decoration: none }
+  .wordmark { cursor: pointer; text-decoration: none; color: inherit }
+  .page-head { padding: 40px 0 20px; display: flex; align-items: baseline; gap: 10px }
+  .page-head h1 { margin: 0; font-size: 28px; line-height: 1.25; letter-spacing: -0.02em; font-weight: 600 }
+  .page-head .count { color: var(--muted-foreground); font-size: 14px }
+  .saved-list { list-style: none; margin: 0; padding: 0 }
+  .saved-item + .saved-item { border-top: 1px solid var(--border) }
+  .saved-item a { display: grid; gap: 4px; padding: 14px 20px; color: inherit; text-decoration: none }
+  .saved-item a:hover { background: color-mix(in oklch, var(--muted) 60%, transparent) }
+  .saved-item a:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--ring) }
+  .item-title { font-size: 15px; font-weight: 500; line-height: 1.45; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden }
+  .item-meta { display: flex; align-items: center; gap: 8px; color: var(--muted-foreground); font-size: 13px; min-width: 0 }
+  .item-meta .domain { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0 }
+  .item-meta time { margin-left: auto; flex-shrink: 0; font-size: 12px }
+  .empty { border: 1px dashed var(--border); border-radius: calc(var(--radius) * 1.4); padding: 48px 24px; display: grid; justify-items: center; gap: 6px; text-align: center }
+  .empty-icon { width: 40px; height: 40px; border-radius: calc(var(--radius) * 0.8); background: var(--muted); display: grid; place-items: center; margin-bottom: 6px }
+  .empty-title { font-weight: 500; font-size: 15px }
+  .empty-desc { color: var(--muted-foreground); font-size: 14px; max-width: 320px; text-wrap: pretty }
+  .empty .btn { margin-top: 10px }
+  .detail-bar { display: flex; align-items: center; justify-content: space-between; padding: 24px 0 12px }
+  .btn-destructive-ghost { color: var(--destructive) }
+  .btn-destructive-ghost:hover { background: color-mix(in oklch, var(--destructive) 10%, transparent) }
+  .btn-destructive { background: var(--destructive); color: #fff }
+  .btn-destructive:hover { background: color-mix(in oklch, var(--destructive) 85%, black) }
+  .btn.is-saved { pointer-events: none; color: var(--muted-foreground) }
+  .overlay { position: absolute; inset: 0; z-index: 60; background: rgb(0 0 0 / 45%); display: flex; justify-content: center; align-items: flex-start; padding: 140px 16px 0 }
+  .dialog { width: min(420px, 100%); background: var(--popover); color: var(--popover-foreground); border: 1px solid var(--border); border-radius: calc(var(--radius) * 1.4); padding: 20px; display: grid; gap: 8px; box-shadow: 0 16px 40px rgb(0 0 0 / 18%) }
+  .dialog h2 { margin: 0; font-size: 17px; font-weight: 600 }
+  .dialog p { margin: 0; color: var(--muted-foreground); font-size: 14px; overflow-wrap: anywhere }
+  .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px }
+  .toast .toast-action { grid-column: 2; justify-self: start; margin-top: 6px; height: 28px; font-size: 12px }
+  .toast.error { color: var(--destructive) }
+  .toast.error b { color: var(--popover-foreground) }
+  .auth-wrap { max-width: 384px; margin: 0 auto; padding-top: 64px }
+  .auth-card { padding: 24px; display: grid; gap: 20px }
+  .auth-card h2 { margin: 0 0 6px; font-size: 18px; font-weight: 600 }
+  .auth-card .desc { margin: 0; color: var(--muted-foreground); font-size: 14px }
+  .f { display: grid; gap: 8px }
+  .f label { font-size: 14px; font-weight: 500 }
+  .auth-foot { margin: 0; text-align: center; font-size: 14px; color: var(--muted-foreground) }
+  .auth-foot a { color: var(--foreground); text-decoration: underline; text-underline-offset: 4px; cursor: pointer }
+  .sh-vp-390 .page-head { padding: 24px 0 16px }
+  .sh-vp-390 .page-head h1 { font-size: 22px }
+  .sh-vp-390 .saved-item a { padding: 14px 16px }
+  .sh-vp-390 .auth-wrap { padding-top: 40px }
+  .sh-vp-390 .nav .btn-sm { padding: 0 8px }
+</style>
+
+<header class="sh-bar">
+  <b>proto</b>
+  <label class="sh-control"><span class="sh-control-label">screen</span><select id="sh-screen"></select></label>
+  <span class="sh-spacer"></span>
+  <label class="sh-control"><span class="sh-control-label">state</span><select id="sh-state"></select></label>
+  <button id="sh-vp">vp: full (m)</button>
+  <div class="sh-theme" id="sh-theme" role="group" aria-label="theme (t)" hidden>
+    <button data-theme="light">light</button><button data-theme="dark">dark</button>
+  </div>
+</header>
+
+<main class="sh-stage">
+  <section data-screen="home" data-title="홈 (변환)" data-states="결과,이미 저장한 글,로그아웃 상태 결과,로그인 후 돌아옴,저장 실패">
+    <div class="app" id="app-home">
+      <header class="app-header"></header>
+      <div class="intro">
+        <h1>웹 페이지를 LLM이 읽기 좋은 Markdown으로</h1>
+        <p>URL을 붙여넣으면 본문만 추려 Markdown으로 바꿔요. 복사하거나 ChatGPT·Claude로 바로 넘길 수 있어요.</p>
+      </div>
+      <form class="url-form" id="url-form" novalidate>
+        <div class="field">
+          <div class="input-group" id="url-group" data-component="InputGroup">
+            <svg viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+            <input id="url" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://example.com/article" aria-label="웹 페이지 URL" data-component="Input">
+            <button type="button" class="btn btn-ghost btn-icon-sm" id="clear" aria-label="지우기" title="지우기" data-component="Button" hidden>
+              <svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+            </button>
+          </div>
+        </div>
+        <button type="submit" class="btn btn-default btn-lg" id="submit" data-component="Button" disabled>
+          <svg class="spin" id="submit-spin" viewBox="0 0 24 24" hidden><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>
+          <span id="submit-label">변환하기</span>
+        </button>
+      </form>
+      <div class="status" id="status"></div>
+      <footer class="app-footer">로그인이 필요하거나 자바스크립트로만 그려지는 페이지는 본문을 가져오지 못할 수 있어요.</footer>
+      <div class="toaster" data-component="Toast"><div class="toaster-inner"></div></div>
+    </div>
+  </section>
+
+  <section data-screen="login" data-title="로그인">
+    <div class="app" id="app-login">
+      <header class="app-header"></header>
+      <div class="auth-wrap">
+        <form class="card auth-card" id="login-form" data-component="Card">
+          <div>
+            <h2>로그인</h2>
+            <p class="desc" id="login-desc">이메일과 비밀번호를 입력하세요.</p>
+          </div>
+          <div class="f" data-component="Field"><label for="email">이메일</label><input class="input" id="email" type="email" value="haneul@example.com" data-component="Input"></div>
+          <div class="f" data-component="Field"><label for="pw">비밀번호</label><input class="input" id="pw" type="password" value="password1234" data-component="Input"></div>
+          <button class="btn btn-default" style="width:100%" id="login-submit" data-component="Button">로그인</button>
+          <p class="auth-foot">계정이 없나요? <a id="signup-link">가입하기</a></p>
+        </form>
+      </div>
+      <div class="toaster" data-component="Toast"><div class="toaster-inner"></div></div>
+    </div>
+  </section>
+
+  <section data-screen="saved" data-title="저장한 글 목록" data-states="빈 상태,불러오기 실패">
+    <div class="app" id="app-saved">
+      <header class="app-header"></header>
+      <div id="saved-body"></div>
+      <div class="toaster" data-component="Toast"><div class="toaster-inner"></div></div>
+    </div>
+  </section>
+
+  <section data-screen="detail" data-title="저장한 글 보기" data-states="찾을 수 없음">
+    <div class="app" id="app-detail">
+      <header class="app-header"></header>
+      <div id="detail-body"></div>
+      <div class="toaster" data-component="Toast"><div class="toaster-inner"></div></div>
+    </div>
+  </section>
+</main>
+<script>
+  /* ── dummy documents ── */
+  const p = s => s.trim();
+  const DOCS = {
+    blog: {
+      url: 'https://haneul.dev/posts/local-first-again', domain: 'haneul.dev', site: '하늘의 개발 노트', favicon: '하',
+      title: '로컬 우선 소프트웨어를 다시 생각하며', author: '김하늘', published: '2026년 11월 28일', chars: 4812, long: false,
+      html: p(`<p>지난달 쓰던 메모 앱이 서비스를 종료한다는 공지를 받았다. 6년 동안 쌓은 노트 3,214개를 내보내는 데 꼬박 이틀이 걸렸고, 그중 일부는 끝내 원래 모양으로 돌아오지 않았다. 그날 이후로 도구를 고르는 기준이 바뀌었다.</p>
+        <h2>파일은 앱보다 오래 남는다</h2>
+        <p>앱은 회사의 사정에 따라 사라지지만, 내 디스크에 있는 텍스트 파일은 내가 지우기 전까지 남는다. 그래서 요즘은 다음 세 가지를 먼저 확인한다.</p>
+        <ul><li>데이터가 <strong>열린 형식</strong>(Markdown, CSV, JSON)으로 저장되는가</li><li>앱 없이도 다른 편집기로 열어 읽을 수 있는가</li><li>동기화가 끊겨도 로컬에서 그대로 쓸 수 있는가</li></ul>
+        <blockquote>오래 남길 것을 만들고 싶다면, 그 결과물은 내가 통제할 수 있는 파일이어야 한다.</blockquote>
+        <h2>실제로 옮겨 보니</h2>
+        <p>노트를 폴더 구조 그대로 Markdown으로 바꾸고, 첨부 이미지는 <code>assets/</code> 아래로 모았다.</p>
+        <pre><code>find notes -name "*.md" -exec sed -i 's#app://note/#./#g' {} +</code></pre>
+        <p>완벽하진 않았다. 표 안에 들어간 체크리스트 47개는 손으로 고쳐야 했다.</p>`)
+    },
+    wiki: {
+      url: 'https://ko.wikipedia.org/wiki/마크다운', domain: 'ko.wikipedia.org', site: '위키백과', favicon: 'W',
+      title: '마크다운', author: '', published: '', chars: 34207, long: true,
+      html: p(`<p><strong>마크다운</strong>(Markdown)은 일반 텍스트 기반의 경량 마크업 언어다. 일반 텍스트로 서식이 있는 문서를 작성하는 데 쓰이며, 일반 마크업 언어에 비해 문법이 쉽고 간단한 것이 특징이다.</p>
+        <h2>역사</h2><p>존 그루버는 2004년에 아론 스워츠와 함께 문법 면에서 읽기 쉽고 쓰기 쉬운 형식을 목표로 마크다운을 만들었다.</p>
+        <h2>문법</h2><pre><code># 제목 1
+## 제목 2</code></pre>
+        <table><thead><tr><th>표기</th><th>결과</th><th>HTML</th></tr></thead><tbody><tr><td><code>*기울임*</code></td><td><em>기울임</em></td><td><code>&lt;em&gt;</code></td></tr><tr><td><code>**굵게**</code></td><td><strong>굵게</strong></td><td><code>&lt;strong&gt;</code></td></tr></tbody></table>
+        <h2>활용</h2><p>소프트웨어 문서, 정적 사이트 생성기, 노트 앱, 그리고 대형 언어 모델의 입력과 출력 형식으로 널리 쓰인다.</p>`)
+    },
+    rsc: {
+      url: 'https://velog.io/@seojin/rsc-data-fetching-patterns', domain: 'velog.io', site: 'velog', favicon: 'v',
+      title: 'React 서버 컴포넌트에서 데이터 가져오기 패턴 정리', author: '박서진', published: '2026년 12월 9일', chars: 9310, long: false,
+      html: p(`<p>서버 컴포넌트를 도입한 지 반년이 지났다. 처음엔 <code>useEffect</code>로 하던 일을 어디로 옮겨야 할지 헷갈렸는데, 지금은 패턴 네 가지로 정리됐다.</p><h2>1. 컴포넌트에서 바로 await</h2><p>가장 단순하다. 데이터가 필요한 컴포넌트가 직접 가져온다.</p><h2>2. 병렬로 시작하고 나중에 기다리기</h2><p>폭포수 요청을 피하려면 Promise를 먼저 만들고 자식에게 넘긴다.</p>`)
+    },
+    ci: {
+      url: 'https://engineering.example-cloud.com/blog/2026/11/cutting-ci-time-in-half-with-remote-caching', domain: 'engineering.example-cloud.com', site: 'Example Cloud Engineering', favicon: 'E',
+      title: 'How we cut our CI time in half with remote caching and a little bit of stubbornness', author: 'Priya Raman', published: '2026년 11월 30일', chars: 15422, long: false,
+      html: p(`<p>Eighteen months ago our median CI run took 41 minutes. Today it takes 19. Here is what worked, what did not, and the one change that mattered more than everything else combined.</p><h2>Measure before you cache</h2><p>We started by tagging every step with its wall-clock time and cache hit ratio.</p>`)
+    },
+    async: {
+      url: 'https://brunch.co.kr/@jimin-oh/48', domain: 'brunch.co.kr', site: '브런치스토리', favicon: 'b',
+      title: '긴 회의를 줄이는 비동기 문서 문화: 1년간의 실험과 그 과정에서 배운 일곱 가지', author: '오지민', published: '2026년 11월 22일', chars: 7268, long: false,
+      html: p(`<p>작년 이맘때 우리 팀의 주간 회의 시간을 모두 더하니 1인당 11시간이었다. 일주일의 4분의 1이 넘는다. 그래서 회의 대신 문서로 일하는 실험을 시작했다.</p><h2>첫째, 결정은 문서에서 한다</h2><p>회의는 문서에 남은 쟁점만 다루는 자리로 바꿨다.</p>`)
+    },
+    pg: {
+      url: 'https://news.hada.io/topic?id=21874', domain: 'news.hada.io', site: 'GeekNews', favicon: 'G',
+      title: 'PostgreSQL 인덱스, 언제 만들고 언제 지울까', author: '', published: '', chars: 3105, long: false,
+      html: p(`<p>쓰이지 않는 인덱스는 쓰기 성능을 갉아먹고 저장 공간만 차지한다. <code>pg_stat_user_indexes</code>로 사용 횟수를 확인하는 방법과, 지우기 전에 확인할 점을 정리한 글.</p><ul><li>idx_scan이 0인 인덱스 찾기</li><li>유니크 제약을 겸하는 인덱스는 지우지 않기</li></ul>`)
+    },
+    defuddle: {
+      url: 'https://stephango.com/defuddle', domain: 'stephango.com', site: 'Steph Ango', favicon: 'S',
+      title: 'Defuddle: 웹 페이지에서 본문만 깔끔하게 뽑아내기', author: 'Steph Ango', published: '2026년 10월 2일', chars: 5876, long: false,
+      html: p(`<p>웹 페이지의 본문만 남기고 메뉴, 광고, 댓글을 걷어내는 라이브러리를 공개했다. 결과는 Markdown으로도 받을 수 있다.</p><h2>왜 또 하나의 추출기인가</h2><p>기존 도구는 각주와 코드 블록을 자주 망가뜨렸다.</p>`)
+    }
+  };
+  const INITIAL_SAVED = [
+    { id: 'a91f', doc: DOCS.wiki, savedAt: '2026. 12. 15.' },
+    { id: '7c2e', doc: DOCS.rsc, savedAt: '2026. 12. 11.' },
+    { id: '3b80', doc: DOCS.ci, savedAt: '2026. 12. 3.' },
+    { id: 'e4d1', doc: DOCS.async, savedAt: '2026. 11. 27.' },
+    { id: '19ac', doc: DOCS.pg, savedAt: '2026. 11. 20.' },
+    { id: 'c0f7', doc: DOCS.defuddle, savedAt: '2026. 10. 30.' }
+  ];
+  const TODAY = '2026. 12. 16.';
+  const PRESETS = { summary: '요약해줘', translate: '한국어로 번역해줘', explain: '쉽게 설명해줘' };
+
+  const S = {
+    signedIn: true, url: '', status: 'idle', doc: null, prompt: null, custom: '',
+    save: 'idle', failNext: false, saved: INITIAL_SAVED.slice(), listMode: 'ok',
+    detailId: null, dialog: false, returnToSave: false
+  };
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const IC = {
+    copy: '<svg viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>',
+    download: '<svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg>',
+    ext: '<svg viewBox="0 0 24 24"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>',
+    alert: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg>',
+    check: '<svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>',
+    info: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>',
+    clip: '<svg viewBox="0 0 24 24"><rect width="8" height="4" x="8" y="2" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>',
+    bookmark: '<svg viewBox="0 0 24 24"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></svg>',
+    bookmarkCheck: '<svg viewBox="0 0 24 24"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/><path d="m9 10 2 2 4-4"/></svg>',
+    back: '<svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>',
+    trash: '<svg viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>',
+    spin: '<svg class="spin" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>',
+    retry: '<svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 15.5-6.3L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15.5 6.3L3 16"/><path d="M3 21v-5h5"/></svg>',
+    moon: '<svg viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>',
+    sun: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>'
+  };
+
+  /* ── shared pieces ── */
+  function renderHeaders() {
+    const dark = document.body.classList.contains('sh-theme-dark');
+    const label = dark ? '라이트 모드로 전환' : '다크 모드로 전환';
+    const nav = S.signedIn
+      ? `<a class="btn btn-ghost btn-sm" data-go="saved" data-component="Button" ${curScreen() === 'saved' ? 'aria-current="page"' : ''}>저장한 글</a>
+         <a class="btn btn-ghost btn-sm" data-go="noop" data-component="Button">설정</a>
+         <button class="btn btn-ghost btn-sm" data-act="logout" data-component="Button">로그아웃</button>`
+      : `<a class="btn btn-ghost btn-sm" data-go="login" data-component="Button">로그인</a>`;
+    document.querySelectorAll('.app-header').forEach(h => {
+      h.innerHTML = `<a class="wordmark" data-go="home"><span class="mark">md</span>feedme</a>
+        <nav class="nav" aria-label="계정">${nav}
+          <button class="btn btn-ghost btn-icon" data-act="theme" aria-label="${label}" title="${label}" data-component="Button">${dark ? IC.sun : IC.moon}</button></nav>`;
+    });
+  }
+  const curScreen = () => window.prototypeShell ? prototypeShell.getScreen() : 'home';
+
+  function toast(icon, title, desc, opts = {}) {
+    const box = document.querySelector(`section[data-screen="${curScreen()}"] .toaster-inner`);
+    const t = document.createElement('div');
+    t.className = 'toast' + (opts.error ? ' error' : ''); t.setAttribute('role', 'status');
+    t.innerHTML = `${icon}<b>${title}</b>${desc ? `<p>${desc}</p>` : ''}${opts.action ? `<button class="btn btn-outline btn-sm toast-action" data-go="${opts.action.go}">${opts.action.label}</button>` : ''}`;
+    box.append(t);
+    setTimeout(() => t.remove(), opts.ms || 4200);
+  }
+
+  function promptText() {
+    if (S.prompt === 'custom') return S.custom.trim();
+    return S.prompt ? PRESETS[S.prompt] : '';
+  }
+
+  function saveButton() {
+    if (S.save === 'saving') return `<button class="btn btn-outline" disabled data-component="Button">${IC.spin}저장 중…</button>`;
+    if (S.save === 'saved') return `<button class="btn btn-outline is-saved" aria-disabled="true" data-component="Button">${IC.bookmarkCheck}저장됨</button>`;
+    return `<button class="btn btn-outline" data-act="save" data-component="Button">${IC.bookmark}저장</button>`;
+  }
+
+  function card(d, { mode, savedAt }) {
+    const meta = [
+      d.author ? `<span class="author">${esc(d.author)}</span>` : '',
+      d.published ? `<span>${d.published}</span>` : '',
+      `<span>${d.chars.toLocaleString('ko-KR')}자</span>`,
+      savedAt ? `<span>${savedAt} 저장</span>` : ''
+    ].join('');
+    const site = d.site && d.site !== d.domain ? `${esc(d.site)} · ${esc(d.domain)}` : esc(d.domain);
+    return `<article class="card" data-component="Card">
+      <div class="doc-head">
+        <div class="doc-site"><span class="favicon">${d.favicon}</span><span class="domain">${site}</span>
+          <a href="#" data-act="noop" title="${esc(d.url)}">원문 ${IC.ext}</a></div>
+        <h2 class="doc-title">${esc(d.title)}</h2>
+        <div class="doc-meta">${meta}</div>
+      </div>
+      <div class="export">
+        <div class="row files">
+          <button class="btn btn-outline" data-act="copy" data-component="Button">${IC.copy}복사하기</button>
+          <button class="btn btn-outline" data-act="download" data-component="Button">${IC.download}.md 다운로드</button>
+          ${mode === 'home' ? saveButton() : ''}
+        </div>
+        <hr class="divider">
+        <div class="label">ChatGPT·Claude로 열기 <small>앞에 붙일 프롬프트 (선택)</small></div>
+        <div class="toggle-group" role="group" aria-label="프롬프트" data-component="ToggleGroup">
+          ${Object.entries(PRESETS).map(([k, v]) => `<button class="toggle" data-prompt="${k}" aria-pressed="${S.prompt === k}">${v}</button>`).join('')}
+          <button class="toggle" data-prompt="custom" aria-pressed="${S.prompt === 'custom'}">직접 입력</button>
+        </div>
+        ${S.prompt === 'custom' ? `<input class="input" data-custom data-component="Input" placeholder="예: 핵심 주장 3가지를 표로 정리해줘" value="${esc(S.custom)}" aria-label="직접 입력한 프롬프트">` : ''}
+        <div class="llm-buttons">
+          <button class="btn btn-default" data-act="open" data-target="ChatGPT" data-component="Button">ChatGPT로 열기 ${IC.ext}</button>
+          <button class="btn btn-default" data-act="open" data-target="Claude" data-component="Button">Claude로 열기 ${IC.ext}</button>
+        </div>
+        ${d.long ? `<p class="hint">${IC.info}<span>본문이 길어서 클립보드에 복사한 뒤 열어요. 채팅 입력창에 붙여넣기만 하면 돼요.</span></p>` : ''}
+      </div>
+      <div class="markdown" data-component="new:MarkdownView">${d.html}</div>
+    </article>`;
+  }
+
+  /* ── home ── */
+  function renderHome() {
+    const loading = S.status === 'loading';
+    $('url').value = S.url; $('url').disabled = loading;
+    $('clear').hidden = !S.url || loading;
+    $('submit').disabled = !S.url.trim() || loading;
+    $('submit-spin').hidden = !loading;
+    $('submit-label').textContent = loading ? '변환 중…' : '변환하기';
+    const st = $('status');
+    if (S.status === 'idle') { st.innerHTML = ''; return; }
+    if (loading) {
+      st.innerHTML = `<div class="card" data-component="Skeleton" aria-busy="true"><div class="sk-block"><div class="skeleton" style="height:12px;width:40%"></div><div class="skeleton" style="height:24px;width:75%"></div></div><div class="sk-block" style="border-top:1px solid var(--border)">${'<div class="skeleton" style="height:12px"></div>'.repeat(4)}</div></div>`;
+      return;
+    }
+    st.innerHTML = card(S.doc, { mode: 'home' });
+    focusCustomIfNeeded(st);
+  }
+
+  function convert() {
+    let v = S.url.trim(); if (!/^https?:\/\//i.test(v)) v = 'https://' + v;
+    let u; try { u = new URL(v); } catch { return; }
+    S.status = 'loading'; S.doc = null; S.save = 'idle'; renderHome();
+    prototypeShell.setState('Default');
+    setTimeout(() => {
+      const h = u.hostname;
+      S.doc = /wikipedia/.test(h) ? DOCS.wiki : (h === 'haneul.dev' ? DOCS.blog : { ...DOCS.blog, url: u.href, domain: h.replace(/^www\./, ''), site: '' });
+      S.status = 'result'; renderHome();
+      prototypeShell.setState(isSaved(S.doc.url) ? '이미 저장한 글' : '결과');
+    }, 900);
+  }
+  const isSaved = url => S.saved.some(s => s.doc.url === url);
+
+  function doSave() {
+    if (!S.signedIn) { S.returnToSave = true; go('login'); return; }
+    S.save = 'saving'; renderHome();
+    setTimeout(() => {
+      if (S.failNext) {
+        S.failNext = false; S.save = 'idle'; renderHome();
+        toast(IC.alert, '저장하지 못했어요', '잠시 후 다시 시도해 주세요.', { error: true });
+        return;
+      }
+      commitSave();
+    }, 700);
+  }
+  function commitSave() {
+    const existed = isSaved(S.doc.url);
+    const prev = S.saved.find(s => s.doc.url === S.doc.url);
+    S.saved = S.saved.filter(s => s.doc.url !== S.doc.url);
+    S.saved.unshift({ id: prev ? prev.id : Math.random().toString(16).slice(2, 6), doc: S.doc, savedAt: TODAY });
+    S.listMode = 'ok'; S.save = 'saved'; renderHome();
+    if (existed) toast(IC.check, '최신 내용으로 바꿨어요', '저장한 글 목록 맨 위로 옮겼어요.', { action: { go: 'saved', label: '목록 보기' } });
+    else toast(IC.check, '저장했어요', '저장한 글에서 언제든 다시 볼 수 있어요.', { action: { go: 'saved', label: '목록 보기' } });
+  }
+
+  /* ── login ── */
+  function renderLogin() {
+    $('login-desc').textContent = S.returnToSave ? '로그인하면 보던 글을 바로 저장해요.' : '이메일과 비밀번호를 입력하세요.';
+    $('login-submit').disabled = false; $('login-submit').textContent = '로그인';
+  }
+  function finishLogin() {
+    $('login-submit').disabled = true; $('login-submit').textContent = '로그인 중…';
+    setTimeout(() => {
+      S.signedIn = true;
+      if (S.returnToSave && S.doc) { S.returnToSave = false; go('home', '로그인 후 돌아옴'); commitSave(); }
+      else { S.returnToSave = false; go('home'); }
+    }, 700);
+  }
+
+  /* ── saved list ── */
+  function renderSaved() {
+    const body = $('saved-body');
+    const list = S.listMode === 'empty' ? [] : S.saved;
+    const head = `<div class="page-head"><h1>저장한 글</h1>${S.listMode === 'ok' && list.length ? `<span class="count">${list.length}개</span>` : ''}</div>`;
+    if (S.listMode === 'error') {
+      body.innerHTML = head + `<div class="alert" role="alert" data-component="Alert">${IC.alert}<div class="alert-title">저장한 글을 불러오지 못했어요</div><div class="alert-desc">잠시 후 다시 시도해 주세요.</div><div class="alert-actions"><button class="btn btn-outline" data-act="reload" data-component="Button">${IC.retry}다시 시도</button></div></div>`;
+      return;
+    }
+    if (!list.length) {
+      body.innerHTML = head + `<div class="empty" data-component="Empty"><div class="empty-icon">${IC.bookmark}</div><div class="empty-title">아직 저장한 글이 없어요</div><div class="empty-desc">변환한 글에서 저장을 누르면 여기에 모여요.</div><a class="btn btn-default" data-go="home" data-component="Button">글 변환하러 가기</a></div>`;
+      return;
+    }
+    body.innerHTML = head + `<div class="card" data-component="Card"><ul class="saved-list">${list.map(s => {
+      const d = s.doc; const site = d.site && d.site !== d.domain ? `${esc(d.site)} · ${esc(d.domain)}` : esc(d.domain);
+      return `<li class="saved-item"><a href="#detail" data-open="${s.id}"><span class="item-title">${esc(d.title)}</span><span class="item-meta"><span class="favicon">${d.favicon}</span><span class="domain">${site}</span><time>${s.savedAt}</time></span></a></li>`;
+    }).join('')}</ul></div>`;
+  }
+
+  /* ── detail ── */
+  function renderDetail(state) {
+    const body = $('detail-body');
+    const item = S.saved.find(s => s.id === S.detailId);
+    const back = `<a class="btn btn-ghost btn-sm" data-go="saved" style="margin-left:-8px">${IC.back}저장한 글</a>`;
+    if (state === '찾을 수 없음' || !item) {
+      body.innerHTML = `<div class="detail-bar">${back}</div><div class="empty" data-component="Empty"><div class="empty-icon">${IC.alert}</div><div class="empty-title">글을 찾을 수 없어요</div><div class="empty-desc">삭제했거나 주소가 잘못됐어요.</div><a class="btn btn-outline" data-go="saved" data-component="Button">저장한 글로 돌아가기</a></div>`;
+      return;
+    }
+    body.innerHTML = `<div class="detail-bar">${back}<button class="btn btn-ghost btn-sm btn-destructive-ghost" data-act="ask-delete" data-component="Button">${IC.trash}삭제</button></div>`
+      + card(item.doc, { mode: 'detail', savedAt: item.savedAt })
+      + (S.dialog ? `<div class="overlay" data-act="cancel-delete"><div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="dlg-t" data-component="AlertDialog">
+          <h2 id="dlg-t">이 글을 삭제할까요?</h2><p>‘${esc(item.doc.title)}’을(를) 저장한 글에서 지워요. 되돌릴 수 없어요.</p>
+          <div class="dialog-actions"><button class="btn btn-outline" data-act="cancel-delete" data-component="Button">취소</button><button class="btn btn-destructive" data-act="confirm-delete" data-component="Button">삭제</button></div></div></div>` : '');
+    focusCustomIfNeeded(body);
+  }
+
+  function focusCustomIfNeeded(root) {
+    const c = root.querySelector('[data-custom]');
+    if (c) { c.oninput = () => { S.custom = c.value; }; if (S._focusCustom) { c.focus(); S._focusCustom = false; } }
+  }
+
+  /* ── navigation ── */
+  function renderCurrent() {
+    renderHeaders();
+    const sc = curScreen();
+    if (sc === 'home') renderHome();
+    if (sc === 'login') renderLogin();
+    if (sc === 'saved') renderSaved();
+    if (sc === 'detail') renderDetail(prototypeShell.getState());
+  }
+  function go(screen, state) {
+    if (screen === 'noop') return;
+    if (screen === 'saved' && !S.signedIn) screen = 'login';
+    if (screen === 'saved') S.listMode = S.listMode === 'error' ? 'ok' : S.listMode;
+    S.dialog = false;
+    prototypeShell.showScreen(screen);
+    if (state) prototypeShell.setState(state);
+    else if (screen === 'home' && S.status === 'result') prototypeShell.setState(S.save === 'saved' ? 'Default' : 'Default');
+    renderCurrent();
+    document.querySelector('.sh-stage').scrollTop = 0; scrollTo(0, 0);
+  }
+
+  document.querySelector('.sh-stage').addEventListener('click', e => {
+    const g = e.target.closest('[data-go]');
+    if (g) { e.preventDefault(); go(g.dataset.go); return; }
+    const o = e.target.closest('[data-open]');
+    if (o) { e.preventDefault(); S.detailId = o.dataset.open; S.prompt = null; S.custom = ''; go('detail'); return; }
+    const tg = e.target.closest('[data-prompt]');
+    if (tg) {
+      const k = tg.dataset.prompt; S.prompt = S.prompt === k ? null : k;
+      if (S.prompt === 'custom') S._focusCustom = true;
+      renderCurrent(); return;
+    }
+    const b = e.target.closest('[data-act]');
+    if (!b) return;
+    const act = b.dataset.act;
+    if (act === 'cancel-delete' && b.classList.contains('overlay') && e.target !== b) return;
+    const doc = curScreen() === 'detail' ? (S.saved.find(s => s.id === S.detailId) || {}).doc : S.doc;
+    switch (act) {
+      case 'noop': e.preventDefault(); break;
+      case 'theme': document.querySelector(`#sh-theme button[data-theme="${document.body.classList.contains('sh-theme-dark') ? 'light' : 'dark'}"]`).click(); renderHeaders(); break;
+      case 'logout': S.signedIn = false; S.save = 'idle'; go('home'); break;
+      case 'save': doSave(); break;
+      case 'copy': toast(IC.check, 'Markdown을 복사했어요'); break;
+      case 'download': toast(IC.download, `‘${esc(doc.title)}.md’ 파일을 내려받았어요`); break;
+      case 'open': {
+        const target = b.dataset.target, pt = promptText();
+        if (doc.long) toast(IC.clip, '본문을 클립보드에 복사했어요', `새 탭의 ${target} 입력창에 <kbd>Ctrl</kbd> <kbd>V</kbd>로 붙여넣으세요.${pt ? ` 프롬프트 “${esc(pt)}”는 이미 입력돼 있어요.` : ''}`, { ms: 6000 });
+        else toast(IC.ext, `${target}를 새 탭에서 열었어요`, pt ? `“${esc(pt)}” + 본문을 함께 보냈어요.` : '본문을 입력창에 담아 보냈어요.');
+        break;
+      }
+      case 'reload': S.listMode = 'ok'; prototypeShell.setState('Default'); renderSaved(); break;
+      case 'ask-delete': S.dialog = true; renderDetail('Default'); document.querySelector('[data-act="cancel-delete"].btn').focus(); break;
+      case 'cancel-delete': S.dialog = false; renderDetail('Default'); break;
+      case 'confirm-delete': {
+        S.saved = S.saved.filter(s => s.id !== S.detailId); S.dialog = false;
+        go('saved'); toast(IC.check, '삭제했어요'); break;
+      }
+    }
+  });
+
+  $('url').addEventListener('input', () => { S.url = $('url').value; renderHome(); });
+  $('url-form').addEventListener('submit', e => { e.preventDefault(); if (S.url.trim()) convert(); });
+  $('clear').addEventListener('click', () => { Object.assign(S, { url: '', status: 'idle', doc: null, prompt: null, custom: '', save: 'idle' }); renderHome(); prototypeShell.setState('Default'); $('url').focus(); });
+  $('login-form').addEventListener('submit', e => { e.preventDefault(); finishLogin(); });
+  $('signup-link').addEventListener('click', finishLogin);
+  addEventListener('keydown', e => { if (e.key === 'Escape' && S.dialog) { S.dialog = false; renderDetail('Default'); } });
+
+  /* presets from the review state selector */
+  function loadPreset(name) {
+    const sc = curScreen();
+    const base = { prompt: null, custom: '', save: 'idle', failNext: false };
+    if (sc === 'home') {
+      const map = {
+        'Default': { ...base, signedIn: true, url: '', status: 'idle', doc: null },
+        '결과': { ...base, signedIn: true, url: DOCS.blog.url, status: 'result', doc: DOCS.blog },
+        '이미 저장한 글': { ...base, signedIn: true, url: DOCS.wiki.url, status: 'result', doc: DOCS.wiki },
+        '로그아웃 상태 결과': { ...base, signedIn: false, url: DOCS.blog.url, status: 'result', doc: DOCS.blog },
+        '로그인 후 돌아옴': { ...base, signedIn: true, url: DOCS.blog.url, status: 'result', doc: DOCS.blog },
+        '저장 실패': { ...base, signedIn: true, url: DOCS.blog.url, status: 'result', doc: DOCS.blog, failNext: true }
+      };
+      Object.assign(S, map[name] || map['Default']);
+      S.saved = INITIAL_SAVED.slice(); S.returnToSave = false;
+      renderCurrent();
+      if (name === '로그인 후 돌아옴') { S.saved = S.saved.filter(s => s.doc.url !== DOCS.blog.url); commitSave(); }
+      if (name === '저장 실패') doSave();
+    } else if (sc === 'saved') {
+      S.signedIn = true;
+      S.listMode = name === '빈 상태' ? 'empty' : name === '불러오기 실패' ? 'error' : 'ok';
+      if (S.listMode === 'ok' && !S.saved.length) S.saved = INITIAL_SAVED.slice();
+      renderCurrent();
+    } else if (sc === 'detail') {
+      S.signedIn = true; S.dialog = false;
+      if (!S.saved.find(s => s.id === S.detailId)) { if (!S.saved.length) S.saved = INITIAL_SAVED.slice(); S.detailId = S.saved[0].id; }
+      renderCurrent();
+    } else renderCurrent();
+  }
+</script>
+
+<script>
+  const stage = document.querySelector('.sh-stage');
+  const screens = [...stage.querySelectorAll('[data-screen]')];
+  const screenSelect = document.getElementById('sh-screen');
+  const stateSelect = document.getElementById('sh-state');
+  const vpBtn = document.getElementById('sh-vp');
+  const themeCtl = document.getElementById('sh-theme');
+  const themeBtns = [...themeCtl.querySelectorAll('button')];
+  let current = null;
+  let currentStates = [];
+
+  screens.forEach(s => {
+    const option = document.createElement('option');
+    option.textContent = s.dataset.title || s.dataset.screen;
+    option.value = s.dataset.screen;
+    screenSelect.append(option);
+  });
+  screenSelect.onchange = () => show(screenSelect.value);
+
+  function show(slug) {
+    current = screens.find(s => s.dataset.screen === slug) || screens[0];
+    screens.forEach(s => s.hidden = s !== current);
+    screenSelect.value = current.dataset.screen;
+    history.replaceState(null, '', '#' + current.dataset.screen);
+    buildStates();
+  }
+
+  function buildStates() {
+    const declared = (current.dataset.states || '').split(',').map(x => x.trim()).filter(Boolean);
+    currentStates = ['Default', ...declared.filter(name => name !== 'Default')];
+    stateSelect.innerHTML = '';
+    currentStates.forEach(name => {
+      const option = document.createElement('option');
+      option.textContent = name;
+      option.value = name;
+      stateSelect.append(option);
+    });
+    applyState('Default');
+  }
+
+  function applyState(name) {
+    const active = currentStates.includes(name) ? name : 'Default';
+    current.querySelectorAll('[data-when]').forEach(el => {
+      el.hidden = !el.dataset.when.split(',').map(x => x.trim()).includes(active);
+    });
+    stateSelect.value = active;
+  }
+  stateSelect.onchange = () => applyState(stateSelect.value);
+  stateSelect.addEventListener('change', () => loadPreset(stateSelect.value));
+
+  window.prototypeShell = {
+    showScreen: show,
+    setState: applyState,
+    getScreen: () => current?.dataset.screen,
+    getState: () => stateSelect.value
+  };
+
+  const VPS = ['full', '390', '768'];
+  let vp = VPS.find(v => document.body.classList.contains('sh-vp-' + v)) || 'full';
+  function applyVp() {
+    VPS.forEach(v => document.body.classList.toggle('sh-vp-' + v, v === vp && v !== 'full'));
+    vpBtn.textContent = 'vp: ' + vp + ' (m)';
+    vpBtn.classList.toggle('on', vp !== 'full');
+  }
+  vpBtn.onclick = () => { vp = VPS[(VPS.indexOf(vp) + 1) % VPS.length]; applyVp(); };
+  applyVp();
+
+  const hasDark = [...document.styleSheets].some(sheet => {
+    try {
+      return [...sheet.cssRules].some(rule => (rule.selectorText || '')
+        .split(',').some(part => /\.sh-theme-dark$/.test(part.trim())));
+    } catch { return false }
+  });
+  let dark = false;
+  function applyTheme() {
+    document.documentElement.classList.toggle('sh-theme-dark', dark);
+    document.body.classList.toggle('sh-theme-dark', dark);
+    themeBtns.forEach(b => b.classList.toggle('on', (b.dataset.theme === 'dark') === dark));
+  }
+  themeCtl.hidden = !hasDark;
+  themeBtns.forEach(b => b.onclick = () => { dark = b.dataset.theme === 'dark'; applyTheme(); });
+  applyTheme();
+
+  addEventListener('keydown', e => {
+    if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+    const i = screens.indexOf(current);
+    if (e.key === 'ArrowRight') show(screens[(i + 1) % screens.length].dataset.screen);
+    if (e.key === 'ArrowLeft') show(screens[(i - 1 + screens.length) % screens.length].dataset.screen);
+    if (e.key === 'm') vpBtn.click();
+    if (e.key === 't' && !themeCtl.hidden) { dark = !dark; applyTheme(); }
+  });
+
+  addEventListener('hashchange', () => show(location.hash.slice(1)));
+  show(location.hash.slice(1));
+  loadPreset('Default');
+</script>
+<script>
+  /* re-render product screens when the review chrome changes screen or theme */
+  document.getElementById('sh-screen').addEventListener('change', () => loadPreset('Default'));
+  addEventListener('keydown', e => {
+    if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') loadPreset('Default');
+  });
+  addEventListener('hashchange', () => loadPreset('Default'));
+  new MutationObserver(renderHeaders).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+</script>
