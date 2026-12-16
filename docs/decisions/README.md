@@ -6,3 +6,4 @@
 - [dependency-versions](dependency-versions.md) — Read when upgrading dependencies, pinning versions, or wondering why TypeScript stays on 6.x.
 - [content-extraction](content-extraction.md) — Read when changing how a web page's main content is fetched or converted to Markdown, or wondering why extraction runs on the server.
 - [skill-installation](skill-installation.md) — Read when installing, updating, or editing project skills, or wondering why `.claude/skills` holds copies instead of symlinks.
+- [llm-handoff](llm-handoff.md) — Read when changing how ChatGPT·Claude로 열기 passes the prompt and Markdown, or adjusting the long-document threshold.
