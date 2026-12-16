@@ -743,6 +743,26 @@ describe("저장", () => {
     expect(saveButton()).toHaveTextContent("저장");
   });
 
+  it("저장이 끝나기 전에 다른 URL로 변환하면 새 결과는 저장됨이 되지 않는다", async () => {
+    let finish!: (result: SaveArticleResult) => void;
+    saveArticle.mockImplementationOnce(
+      () => new Promise<SaveArticleResult>((resolve) => (finish = resolve))
+    );
+    respondWith({ ok: true, result: BLOG }, { ok: true, result: WIKI });
+    renderApp();
+    await convert(BLOG.url);
+    fireEvent.click(saveButton());
+
+    typeUrl("ko.wikipedia.org/wiki/마크다운");
+    fireEvent.click(submitButton());
+    await screen.findByRole("heading", { level: 2, name: "마크다운" });
+    await act(async () => finish({ status: "saved" }));
+
+    expect(saveButton()).toHaveTextContent(/^저장$/);
+    expect(saveButton()).toBeEnabled();
+    expect(screen.queryByText("저장했어요")).toBeNull();
+  });
+
   it("프롬프트를 골라도 저장 내용에는 변환 결과만 담긴다", async () => {
     saveResolvesWith({ status: "saved" });
     respondWith({ ok: true, result: BLOG });
