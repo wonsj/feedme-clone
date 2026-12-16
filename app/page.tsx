@@ -17,7 +17,7 @@ export default function Home() {
         <ThemeToggle />
       </header>
 
-      <main className="flex-1">
+      <main>
         <div className="flex flex-col gap-2 pt-6 pb-4 sm:pt-10 sm:pb-5">
           <h1 className="font-heading text-[22px] leading-tight font-semibold tracking-tight text-balance sm:text-[28px]">
             웹 페이지를 LLM이 읽기 좋은 Markdown으로

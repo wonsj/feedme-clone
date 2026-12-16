@@ -230,7 +230,7 @@ function ErrorAlert({
         넣어 주세요.
       </AlertDescription>
       <div className="col-start-2 mt-2">
-        <Button variant="outline" onClick={onRetry}>
+        <Button variant="outline" onClick={onRetry} className="text-foreground">
           <RotateCwIcon data-icon="inline-start" aria-hidden="true" />
           다시 시도
         </Button>
